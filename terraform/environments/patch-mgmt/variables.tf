@@ -83,7 +83,7 @@ variable "windows_patch_baselines" {
 variable "patch_scan_schedule" {
   description = <<-EOT
     全サーバのパッチスキャン(State Managerの関連付け)のスケジュール。関連付けのcron式はUTC固定なので注意
-    (デフォルトはJST 08:00)。test/stg/prod(RHEL+Windows)は平日7時〜23時だけ起動する
+    (デフォルトはJST 08:00)。test/stg/prod(RHEL+Windows)は毎日7時〜23時だけ起動する
     スケジュールになっている(vars.ymlのvm_schedule_start_calendar/vm_schedule_stop_calendar)ため、
     VMが停止している時間帯(23時〜7時)には設定しないこと。
   EOT
@@ -144,35 +144,39 @@ variable "maintenance_windows" {
   }))
   default = {
     test-weekly = {
-      description = "test: 毎週土曜 08:00。承認0日、自動再起動"
-      schedule    = "cron(0 8 ? * SAT *)"
+      description = "test: 毎日08:00。承認0日、自動再起動"
+      schedule    = "cron(0 8 * * ? *)"
       target_tags = { PatchGroup = ["rhel10-test"] }
       # ゲートは無いが、変更カレンダーのチェックのためAUTOMATION(GatedPatchBaseline、gate未設定)を使う
       task_type     = "AUTOMATION"
       reboot_option = "RebootIfNeeded"
     }
     stg-weekly = {
-      description   = "stg: 毎週土曜 10:00(testの1日後)。承認1日、testの成功が前提、自動再起動"
-      schedule      = "cron(0 10 ? * SAT *)"
+      description   = "stg: 毎日10:00(testの2時間後)。承認1日、testの成功が前提、自動再起動"
+      schedule      = "cron(0 10 * * ? *)"
       target_tags   = { PatchGroup = ["rhel10-stg"] }
       task_type     = "AUTOMATION"
       reboot_option = "RebootIfNeeded"
       gate = {
         windows       = ["test-weekly"]
         patch_groups  = ["rhel10-test"]
-        max_age_hours = 48
+        # 毎日2時間間隔(test 08:00 → stg 10:00)なので、前日以前の古い成功を拾わないよう
+        # 当日分だけを見る短い値にする(週次だった頃の48時間のままだと前日の成功で
+        # 素通りしてしまう)。
+        max_age_hours = 6
       }
     }
     prod-weekly = {
-      description   = "prod: 毎週土曜 12:00(stgの2日後)。承認2日、stgの成功が前提、再起動は手動"
-      schedule      = "cron(0 12 ? * SAT *)"
+      description   = "prod: 毎日12:00(stgの2時間後)。承認2日、stgの成功が前提、再起動は手動"
+      schedule      = "cron(0 12 * * ? *)"
       target_tags   = { PatchGroup = ["rhel10-prod"] }
       task_type     = "AUTOMATION"
       reboot_option = "NoReboot"
       gate = {
         windows       = ["stg-weekly"]
         patch_groups  = ["rhel10-stg"]
-        max_age_hours = 72
+        # stg-weeklyと同じ理由(毎日2時間間隔: stg 10:00 → prod 12:00)で短くする。
+        max_age_hours = 6
       }
     }
     # Windows(Patch Tuesday起点の月次サイクル。RHELの週次とは別系統)

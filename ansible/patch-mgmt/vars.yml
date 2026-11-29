@@ -123,7 +123,7 @@ reposync_schedule: "*-*-* 00:00:00"
 mirror_sync_schedule: "*-*-* 01:00:00"
 # 各VMのSSM Inventory収集(Terraformのinventory_schedule、デフォルトJST 08:15)の後、
 # Glueクローラ(Terraformのinventory_crawler_schedule、デフォルトJST 09:00)の前に流す。
-# test/stg/prodは平日7時〜23時だけ起動するため(vm_schedule_start_calendar/
+# test/stg/prodは毎日7時〜23時だけ起動するため(vm_schedule_start_calendar/
 # vm_schedule_stop_calendar)、VM停止時間帯(23時〜7時)には設定しないこと。
 trivy_scan_schedule: "*-*-* 08:30:00"
 
@@ -229,11 +229,14 @@ vms:
 # ---------------------------------------------------------------------------
 # 業務VMの起動・停止スケジュール
 # ---------------------------------------------------------------------------
-# 平日の日中だけ動かし、夜間・週末は停止して電気代・リソースを節約する
+# 曜日に関係なく毎日、日中だけ動かし、夜間は停止して電気代・リソースを節約する
 # (KVMホスト自身のsystemdタイマーがvirsh start/shutdownを呼ぶ。tasks/vm-schedule.yml参照)。
 # role がここに含まれるVMだけが対象。repository/infra/wsusはミラー同期・SSM中継役なので
 # 対象外とし、常時稼働のままにする。
+# パッチ適用のメンテナンスウィンドウ(terraform/environments/patch-mgmt/variables.tfの
+# maintenance_windows)も毎日実行する設定にしてあるので、この起動時間帯と必ず重なるようにすること。
 vm_schedule_roles: [workload, workload-windows]
 # systemdのOnCalendar形式。KVMホスト自身のタイムゾーン(JST前提)で評価される。
-vm_schedule_start_calendar: "Mon..Fri 07:00:00"
-vm_schedule_stop_calendar: "Mon..Fri 23:00:00"
+# 曜日を指定しない(毎日)ことで、週末もメンテナンスウィンドウを拾えるようにしている。
+vm_schedule_start_calendar: "*-*-* 07:00:00"
+vm_schedule_stop_calendar: "*-*-* 23:00:00"

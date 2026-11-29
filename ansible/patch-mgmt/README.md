@@ -229,15 +229,20 @@ QuickSightのTerraform対応は薄いため、コンソールで手動設定す�
 
 ## 業務VMの起動・停止スケジュール
 
-業務VM(test/stg/prod、RHEL+Windows)は平日の日中だけ動かし、夜間・週末は停止して
+業務VM(test/stg/prod、RHEL+Windows)は毎日の日中だけ動かし、夜間は停止して
 電気代・リソースを節約する(`site.yml`の"Configure the scheduled start/stop of
 workload VMs"タスク、`tasks/vm-schedule.yml`)。repository/infra/wsusはミラー同期・SSM中継役
 なので対象外とし、常時稼働のままにする。
 
+曜日を問わず毎日動かしているのは、`terraform/environments/patch-mgmt/variables.tf`の
+`maintenance_windows`(パッチ適用)も曜日を問わず毎日実行する設定になっており、この稼働時間帯と
+必ず重ならせる必要があるため(片方だけ曜日を限定すると、メンテナンスウィンドウが実行される
+はずの時間にVMが止まっていて何も起きない、という事態になる)。
+
 実体はKVMホスト自身に仕込まれるsystemdタイマー2つで、ゲストVMの中には一切手を入れない:
 
-- `patch-mgmt-vms-start.timer`(デフォルト平日7:00): 停止中の対象VMを`virsh start`
-- `patch-mgmt-vms-stop.timer`(デフォルト平日23:00): 稼働中の対象VMを`virsh shutdown`(ACPI正常停止)
+- `patch-mgmt-vms-start.timer`(デフォルト毎日7:00): 停止中の対象VMを`virsh start`
+- `patch-mgmt-vms-stop.timer`(デフォルト毎日23:00): 稼働中の対象VMを`virsh shutdown`(ACPI正常停止)
 
 対象VM・時刻は`vars.yml`の`vm_schedule_roles`/`vm_schedule_start_calendar`/
 `vm_schedule_stop_calendar`で変更できる(`OnCalendar`はKVMホストのタイムゾーン基準)。

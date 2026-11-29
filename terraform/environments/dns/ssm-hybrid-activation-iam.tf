@@ -57,3 +57,25 @@ resource "aws_iam_role_policy" "ssm_hybrid_activation_route53" {
     ]
   })
 }
+
+# site.ymlが各ノードに自分自身のManagedInstanceタグを付け直す(aws ssm add-tags-to-resource)ための権限。
+# AmazonSSMManagedInstanceCoreにはタグ付けの権限が含まれていないため別途付与する。
+resource "aws_iam_role_policy" "ssm_hybrid_activation_tags" {
+  name = "self-tag-managed-instance"
+  role = aws_iam_role.ssm_hybrid_activation.name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid    = "TagOwnManagedInstance"
+        Effect = "Allow"
+        Action = [
+          "ssm:AddTagsToResource",
+          "ssm:RemoveTagsFromResource",
+        ]
+        Resource = "arn:aws:ssm:${var.aws_region}:${data.aws_caller_identity.current.account_id}:managed-instance/*"
+      },
+    ]
+  })
+}

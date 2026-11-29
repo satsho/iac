@@ -286,5 +286,6 @@ playbook を使わずに VM を消すと、RHSM のシステムと SSM の `mi-.
 | 許可リストが空のまま増えない | dnsmasq が SELinux に止められていないか(`ausearch -m avc -ts recent -c dnsmasq`)。playbook は `dnsmasq_use_ipset` を有効にしている |
 | SSM の操作が `InvalidSignatureException` などで失敗する | VM の時刻ずれ(`chronyc tracking`)。業務VMは仮想FWで許可した `rhel.pool.ntp.org` に合わせている |
 | Windows VMにSSHできない(クローン直後) | firstbootスクリプト(IP設定・コンピュータ名変更)の途中で再起動がかかるタイミングなので、数分待ってから再試行する。`virsh domifaddr <VM名>`でIPが変わっていないか、`virsh console <VM名>`でコンソールから起動状況を確認する |
+| Windows VMへのSSHが`Permission denied (publickey,password,keyboard-interactive)`で弾かれる(IPは合っている) | SSH公開鍵の登録(本来はクローン後に`common-windows.yml`がSSH経由で行う想定)は、ゴールデンイメージ自体に鍵を焼き込んでいないと「鍵が無いので最初のSSH接続自体ができない」鶏と卵になる。`templates/windows-firstboot.ps1.j2`がオフライン注入されたfirstbootスクリプトの中で先に鍵を登録するようにしているので、このエラーが出る場合はゴールデンイメージを作り直した直後など、まだこの修正を含むfirstbootスクリプトで起動していない可能性がある |
 | Windowsクローンへのfirstboot注入(`kvm-install-windows.yml`)が失敗する | `hivex`/`ntfs-3g`/`ntfs-3g-libs`がKVMホストに入っているか確認する。`qemu-nbd --disconnect /dev/nbd0`で前回の接続が残っていないか確認する(`lsof /dev/nbd0`や`qemu-nbd -c`の多重接続エラーで気づける) |
 | WSUSのPowerShellコマンドレットでエラーになる | `UpdateServices`モジュールのAPI(`wsus.yml`)は実機未検証。コマンドレット名・プロパティ名がずれている可能性があるため、WSUS管理コンソール(リモートデスクトップ経由)で該当箇所を手動設定しても進められる |

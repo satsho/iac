@@ -90,10 +90,13 @@ Windowsはsysprepを使わない。ゴールデンイメージは「OpenSSH Serv
 SSH/SSMだけで管理する自宅ラボという前提では実害がほぼ無いと判断して、このやり方を
 選んでいる。ADドメインに参加させる、またはSMBでの名前解決に依存する用途には向かない。
 
-固定IP・コンピュータ名の変更は、クローンしたディスクに`virt-customize`の
-firstboot機能(Windows対応、内部的にはレジストリのRunOnce経由)でPowerShell
-スクリプトを仕込むことで実現している(`templates/windows-firstboot.ps1.j2`、
-`tasks/kvm-install-windows.yml`)。
+固定IP・コンピュータ名の変更は、クローンしたディスクに`qemu-nbd`+`ntfs-3g`+
+`hivexregedit`を直接使ってfirstbootスクリプトとRunOnceレジストリを注入することで
+実現している(`templates/windows-firstboot.ps1.j2`、`tasks/kvm-install-windows.yml`)。
+virt-customize(libguestfs)は使っていない。RHEL 10では`guestfs-winsupport`
+パッケージがまだ無く、libguestfsの検査用アプライアンスがNTFSを扱えない
+(`mount: unknown filesystem type 'ntfs'`で失敗する)ため、ホストに直接
+インストールした`ntfs-3g`/`hivex`を使う方式に変更した。
 
 ディスク(`disk_interface`)は`ide`(Windows標準のインボックスドライバで動く)。
 NIC(`net_device`)は`virtio-net`(実際に動いている`patch-test-win`と同じ構成に
@@ -110,10 +113,11 @@ CPUには`virt-install`がWindowsゲスト向けに自動付与するのと同�
 ### 前提パッケージ(KVMホスト)
 
 ```bash
-sudo dnf install -y guestfs-winsupport libguestfs-winsupport
+sudo dnf install -y hivex ntfs-3g ntfs-3g-libs
 ```
 
-これが無いと、`virt-customize`がWindowsイメージ(NTFS・レジストリ)を正しく編集できない。
+これが無いと、クローン後のWindowsディスクへのfirstboot注入(`tasks/kvm-install-windows.yml`、
+qemu-nbd経由でのNTFSマウント・レジストリ編集)が失敗する。
 
 ### ビルド
 
@@ -153,8 +157,20 @@ rm -rf /tmp/windows2025-golden-seed
 これで`/var/lib/libvirt/images/patch-mgmt/windows2025-golden.qcow2`ができていれば、
 `site.yml`側の`golden_image_path_windows`のチェックを通る。
 
-**未検証の部分**: virt-customizeのWindows firstboot機能、WSUS関連のPowerShellスクリプト
-(`UpdateServices`モジュール)は実機で動作確認できていない。また、`qemuargs`のhv-*拡張が
-WinPE起動直後のクラッシュ→再起動ループを解消するかどうかも実機検証中。実行してエラーが
-出た場合は、まずVNCでインストール画面を直接見て、どの段階(WinPE起動/ディスク選択/
-ファイルコピー/OOBE/FirstLogonCommands)で止まっているかを確認すること。
+**既知の問題: このPackerビルドはこの環境で一度も完走していない**。WinPEが
+起動した後、インストーラのエディション選択より前の段階(「Loading files」表示・
+Windowsロゴ画面)でエラーも表示されずに無限ループする不具合が解消できないまま
+残っている。CPU/hv-*拡張、ディスク/NICインターフェース、マシンタイプ、
+`qemuargs`の内容など、思いつく限りの設定を変えて検証したが原因を特定できて
+いない(`qemuargs`に`-drive`を追加するとPackerのqemuビルダーが自動生成する
+`-drive`と衝突して差し替わってしまう既知の問題[hashicorp/packer#13514,
+#13342]も踏まえた上で)。
+
+このため、実際にラボで使っているWindows 2025ゴールデンイメージは、この
+Packerビルドではなく、`windows2025-autounattend.xml`を使った**手動の
+`virt-install`**で作成している(手順は同ファイルのヘッダコメント、および
+`windows2025-golden-manual`という名前のVMとして実際に動作確認済み)。
+この`.pkr.hcl`/`windows2025-golden-autounattend.xml`はPackerでの自動化を
+目指した試みの記録として残しているが、現時点では**動作しない**。
+Windowsゴールデンイメージを作る・作り直す場合は、手動`virt-install`の手順を
+使うこと。

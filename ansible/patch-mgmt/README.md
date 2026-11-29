@@ -80,7 +80,9 @@ Windows側(`patch-test-win`等)も同じ仕組みで、`PatchGroup=win2025-test`
 - `osinfo-query os | grep rhel10` で `os_variant` の値が使えることを確認する(古い osinfo-db だと
   `rhel10.0` が無いので、その場合はホストの osinfo-db を更新するか一番近い値にする)。
   Windowsの`os_variant_windows`も同様に`osinfo-query os | grep -i "server 2025"`で確認する
-- `guestfs-winsupport` / `libguestfs-winsupport`(virt-customizeでWindowsイメージを編集するのに必要)
+- `hivex` / `ntfs-3g` / `ntfs-3g-libs`(クローンしたWindowsディスクにqemu-nbd経由で
+  firstbootスクリプトを注入するのに必要。guestfs-winsupportがRHEL 10向けに無いため、
+  virt-customizeは使わずこれらを直接使っている。`tasks/kvm-install-windows.yml`参照)
 - playbook を実行するユーザーの SSH 鍵(`vars.yml` の `ssh_public_key_file`)
 - `packer`(ゴールデンイメージのビルドに使う。[`packer/README.md`](packer/README.md)参照)
 
@@ -284,5 +286,5 @@ playbook を使わずに VM を消すと、RHSM のシステムと SSM の `mi-.
 | 許可リストが空のまま増えない | dnsmasq が SELinux に止められていないか(`ausearch -m avc -ts recent -c dnsmasq`)。playbook は `dnsmasq_use_ipset` を有効にしている |
 | SSM の操作が `InvalidSignatureException` などで失敗する | VM の時刻ずれ(`chronyc tracking`)。業務VMは仮想FWで許可した `rhel.pool.ntp.org` に合わせている |
 | Windows VMにSSHできない(クローン直後) | firstbootスクリプト(IP設定・コンピュータ名変更)の途中で再起動がかかるタイミングなので、数分待ってから再試行する。`virsh domifaddr <VM名>`でIPが変わっていないか、`virsh console <VM名>`でコンソールから起動状況を確認する |
-| `virt-customize`がWindowsイメージの編集で失敗する | `guestfs-winsupport`/`libguestfs-winsupport`がKVMホストに入っているか確認する |
+| Windowsクローンへのfirstboot注入(`kvm-install-windows.yml`)が失敗する | `hivex`/`ntfs-3g`/`ntfs-3g-libs`がKVMホストに入っているか確認する。`qemu-nbd --disconnect /dev/nbd0`で前回の接続が残っていないか確認する(`lsof /dev/nbd0`や`qemu-nbd -c`の多重接続エラーで気づける) |
 | WSUSのPowerShellコマンドレットでエラーになる | `UpdateServices`モジュールのAPI(`wsus.yml`)は実機未検証。コマンドレット名・プロパティ名がずれている可能性があるため、WSUS管理コンソール(リモートデスクトップ経由)で該当箇所を手動設定しても進められる |

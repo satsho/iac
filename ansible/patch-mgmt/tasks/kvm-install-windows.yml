@@ -1,11 +1,17 @@
 ---
-# kvm-install.ymlのWindows版。ゴールデンイメージ(packer/windows2025-golden.pkr.hclで作成済み)を
-# クローンし、virt-customizeのfirstbootスクリプトで固定IP・コンピュータ名をクローンごとに設定する。
+# kvm-install.ymlのWindows版。ゴールデンイメージ(packer/windows2025-golden.pkr.hcl、または
+# packer/README.md「Windows側の構築方針」記載の手動virt-installで作成済み)をクローンし、
+# クローンごとの固定IP・コンピュータ名を注入する。
 #
-# 前提: KVMホストにguestfs-winsupportパッケージ(NTFS-3G・hivexによるWindowsイメージの
-# オフライン編集サポート)がインストール済みであること。無いとvirt-customizeの
-# --firstboot-commandがWindowsイメージに対して正しく動かない。
-#   sudo dnf install -y guestfs-winsupport libguestfs-winsupport || true
+# 注入方法: qemu-nbd + ntfs-3g + hivexregeditを直接使う(virt-customizeは使わない)。
+# 理由: virt-customize(libguestfs)の検査用アプライアンスはRHEL 10では標準でNTFSを扱えない
+# (guestfs-winsupportパッケージがRHEL 10向けにまだ提供されていないため、ホストにntfs-3gを
+# 個別インストールしてもlibguestfsのアプライアンス自体には反映されず、
+# "mount: unknown filesystem type 'ntfs'"で失敗する)。ntfs-3g・hivexはホストに直接
+# インストール済みのものをそのまま使うので、アプライアンスを経由しないこの方式なら動く。
+#
+# 前提(KVMホスト):
+#   sudo dnf install -y hivex ntfs-3g ntfs-3g-libs
 - name: Check that the Windows golden image exists
   ansible.builtin.stat:
     path: "{{ golden_image_path_windows }}"
@@ -46,17 +52,104 @@
     dest: "/tmp/{{ vm.name }}-firstboot.ps1"
     mode: "0600"
 
-# virt-customizeはWindowsイメージに対して、起動時に1回だけ実行されるスクリプトを
-# 仕込める(Firstboot機能、内部的にはRunOnceレジストリ経由)。オフラインでレジストリ/
-# ファイルシステムを直接編集するため、ゲストを起動せずに済む(RHEL側のnmconnection
-# 書き込みと同じ考え方)。
+# クローンのディスク(NTFS)をqemu-nbdでホストに直接マウントし、firstbootスクリプトを置いて
+# RunOnceレジストリ(hivexregeditで直接書き込み)から起動時に1回だけ実行させる
+# (virt-customizeの--firstboot-commandと同じ仕組みを手動で再現している。上のコメント参照)。
+# ゲストを起動せずに済むのはvirt-customize版と同じ(RHEL側のnmconnection書き込みとも同じ考え方)。
+#
+# パーティション2 = Windows本体(C:)。windows2025-golden-autounattend.xml/
+# windows2025-autounattend.xmlのDiskConfiguration参照(パーティション1は350MBの予約領域)。
 - name: Inject the firstboot script into the cloned disk - {{ vm.name }}
-  ansible.builtin.command:
-    cmd: >-
-      virt-customize -a {{ libvirt_image_dir }}/{{ vm.name }}/root.qcow2
-      --upload /tmp/{{ vm.name }}-firstboot.ps1:/Windows/Temp/firstboot.ps1
-      --firstboot-command 'powershell -NoProfile -ExecutionPolicy Bypass -File C:\Windows\Temp\firstboot.ps1'
-  changed_when: true
+  become: true
+  block:
+    - name: Load the nbd kernel module
+      ansible.builtin.command: modprobe nbd max_part=16
+      changed_when: true
+
+    - name: Disconnect any stale qemu-nbd connection on /dev/nbd0
+      ansible.builtin.command: qemu-nbd --disconnect /dev/nbd0
+      changed_when: false
+      failed_when: false
+
+    - name: Connect the cloned disk via qemu-nbd - {{ vm.name }}
+      ansible.builtin.command: >-
+        qemu-nbd --connect=/dev/nbd0 -f qcow2
+        {{ libvirt_image_dir }}/{{ vm.name }}/root.qcow2
+      changed_when: true
+
+    - name: Wait for the Windows partition device node to appear
+      ansible.builtin.command: partprobe /dev/nbd0
+      changed_when: false
+      retries: 5
+      delay: 2
+      register: partprobe_result
+      until: partprobe_result.rc == 0
+
+    - name: Wait for /dev/nbd0p2 - {{ vm.name }}
+      ansible.builtin.wait_for:
+        path: /dev/nbd0p2
+        timeout: 15
+
+    - name: Create the mount point - {{ vm.name }}
+      ansible.builtin.file:
+        path: "/mnt/{{ vm.name }}-winmount"
+        state: directory
+        mode: "0700"
+
+    - name: Mount the Windows partition via ntfs-3g - {{ vm.name }}
+      ansible.builtin.command: >-
+        mount -t ntfs-3g -o rw /dev/nbd0p2 /mnt/{{ vm.name }}-winmount
+      changed_when: true
+
+    - name: Upload the firstboot script - {{ vm.name }}
+      ansible.builtin.copy:
+        src: "/tmp/{{ vm.name }}-firstboot.ps1"
+        dest: "/mnt/{{ vm.name }}-winmount/Windows/Temp/firstboot.ps1"
+        mode: "0644"
+        remote_src: true
+
+    - name: Render the RunOnce registry entry - {{ vm.name }}
+      ansible.builtin.copy:
+        dest: "/tmp/{{ vm.name }}-firstboot.reg"
+        mode: "0600"
+        content: |
+          Windows Registry Editor Version 5.00
+
+          [HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows\CurrentVersion\RunOnce]
+          "PatchMgmtFirstboot"="powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\Windows\\Temp\\firstboot.ps1"
+
+    - name: Merge the RunOnce registry entry into the SOFTWARE hive - {{ vm.name }}
+      ansible.builtin.command: >-
+        hivexregedit --merge
+        --prefix 'HKEY_LOCAL_MACHINE\SOFTWARE'
+        /mnt/{{ vm.name }}-winmount/Windows/System32/config/SOFTWARE
+        /tmp/{{ vm.name }}-firstboot.reg
+      changed_when: true
+  rescue:
+    - name: Fail with the original error - {{ vm.name }}
+      ansible.builtin.fail:
+        msg: "firstbootスクリプトの注入に失敗しました({{ vm.name }})。上のエラーを確認してください。"
+  always:
+    - name: Remove the rendered registry file - {{ vm.name }}
+      ansible.builtin.file:
+        path: "/tmp/{{ vm.name }}-firstboot.reg"
+        state: absent
+
+    - name: Unmount the Windows partition - {{ vm.name }}
+      ansible.builtin.command: umount /mnt/{{ vm.name }}-winmount
+      changed_when: true
+      failed_when: false
+
+    - name: Remove the mount point - {{ vm.name }}
+      ansible.builtin.file:
+        path: "/mnt/{{ vm.name }}-winmount"
+        state: absent
+      failed_when: false
+
+    - name: Disconnect qemu-nbd - {{ vm.name }}
+      ansible.builtin.command: qemu-nbd --disconnect /dev/nbd0
+      changed_when: false
+      failed_when: false
 
 - name: Remove the rendered firstboot script - {{ vm.name }}
   ansible.builtin.file:
@@ -74,7 +167,7 @@
       --os-variant {{ os_variant_windows }}
       --import
       --noreboot
-      --disk path={{ libvirt_image_dir }}/{{ vm.name }}/root.qcow2,bus=virtio
+      --disk path={{ libvirt_image_dir }}/{{ vm.name }}/root.qcow2,bus=sata
       {% for nic in vm.nics %}--network network={{ nic.network }},mac={{ nic.mac }},model=virtio {% endfor %}
       --graphics vnc,listen=127.0.0.1
       --noautoconsole

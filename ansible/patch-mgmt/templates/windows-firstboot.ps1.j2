@@ -1,13 +1,26 @@
 # {{ vm.name }} 用の初回起動スクリプト。
-# virt-customizeの--firstboot-commandで、クローン直後・初回起動時に1回だけ実行される。
-# RHEL側のstatic-nic.nmconnection.j2(nmcli)に相当するが、Windowsはオフラインで
-# ネットワーク設定ファイルを直接書き込めないため、起動時にスクリプトとして実行する方式にしている。
+# クローン直後・初回起動時に1回だけ実行される(tasks/kvm-install-windows.ymlで
+# RunOnceレジストリに登録)。RHEL側のstatic-nic.nmconnection.j2(nmcli)に相当するが、
+# Windowsはオフラインでネットワーク設定ファイルを直接書き込めないため、起動時に
+# スクリプトとして実行する方式にしている。
 #
 # sysprepしていないため、コンピュータ名とSIDはゴールデンイメージと重複したまま
 # (自宅ラボはワークグループ構成でドメイン参加しないため実害なしという前提)。
 # Rename-Computerの効果を確定させるため、最後に1回再起動する。
 
 $ErrorActionPreference = "Stop"
+
+# SSH公開鍵の登録(Administratorsグループ用の専用パス)。本来はクローン後に
+# common-windows.ymlがSSH経由で登録する想定だが、ゴールデンイメージ自体には
+# 鍵を焼き込んでいないため、鍵が無いとそのSSH接続自体が最初から失敗する
+# (鶏と卵)。そのため、まだSSHを使わないこの初回起動スクリプトの中で先に
+# 登録しておく(common-windows.ymlは冪等なのでクローン後にもう一度同じ鍵を
+# 書き込むだけで問題ない)。
+$sshDir = "$env:ProgramData\ssh"
+New-Item -ItemType Directory -Path $sshDir -Force | Out-Null
+Set-Content -Path "$sshDir\administrators_authorized_keys" -Value "{{ lookup('ansible.builtin.file', ssh_public_key_file | expanduser) }}" -Encoding utf8
+icacls.exe "$sshDir\administrators_authorized_keys" /inheritance:r
+icacls.exe "$sshDir\administrators_authorized_keys" /grant "SYSTEM:F" /grant "Administrators:F"
 
 {% for nic in vm.nics %}
 {% set net = libvirt_networks | selectattr('name', 'equalto', nic.network) | first %}

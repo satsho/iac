@@ -246,8 +246,8 @@ AWS のドキュメントでは更新日(Updated Date)が基準と説明され�
 | `test-weekly` | 毎週火 02:00 | PatchGroup=rhel10-test | AUTOMATION | 自動 | なし |
 | `stg-weekly` | 毎週水 02:00 | PatchGroup=rhel10-stg | AUTOMATION | 自動 | test-weekly が成功 |
 | `prod-weekly` | 毎週金 02:00 | PatchGroup=rhel10-prod | AUTOMATION | 手動 | stg-weekly が成功 |
-| `mgmt-daily` | 毎日06:00 | PatchGroup=rhel10-mgmt | AUTOMATION | 自動 | なし(repository/infra、他ステージと独立) |
-| `mgmt-monthly-win` | 第2火曜(Patch Tuesday当日)08:00 | PatchGroup=win2025-mgmt | AUTOMATION | 自動 | なし(patch-wsus、他ステージと独立) |
+| `mgmt-daily` | 毎日06:00 | PatchGroup=rhel10-mgmt | AUTOMATION | 手動(prodと同じ方針) | なし(repository/infra、他ステージと独立) |
+| `mgmt-monthly-win` | 第2火曜(Patch Tuesday当日)08:00 | PatchGroup=win2025-mgmt | AUTOMATION | 手動(prodと同じ方針) | なし(patch-wsus、他ステージと独立) |
 
 1週間の流れの例(10/20 の週):
 

@@ -180,12 +180,15 @@ variable "maintenance_windows" {
       }
     }
     mgmt-daily = {
-      description = "mgmt(repository/infra): 毎日06:00。承認0日、自動再起動。他ステージへのゲートは無い(独立)"
+      # repository/infraは他ステージ(reposync/rsync元)の前提になる基盤なので、
+      # prodと同じく再起動は手動判断にする(自動再起動で予期しないタイミングに
+      # reposync等とぶつかるのを避ける)。
+      description = "mgmt(repository/infra): 毎日06:00。承認0日、再起動は手動(prodと同じ方針)。他ステージへのゲートは無い(独立)"
       schedule    = "cron(0 6 * * ? *)"
       target_tags = { PatchGroup = ["rhel10-mgmt"] }
       # ゲートは無いが、変更カレンダーのチェックのためAUTOMATION(GatedPatchBaseline、gate未設定)を使う
       task_type     = "AUTOMATION"
-      reboot_option = "RebootIfNeeded"
+      reboot_option = "NoReboot"
     }
     # Windows(Patch Tuesday起点の月次サイクル。RHELの週次とは別系統)
     test-monthly-win = {
@@ -221,11 +224,13 @@ variable "maintenance_windows" {
       }
     }
     mgmt-monthly-win = {
-      description   = "Windows mgmt(patch-wsus): 第2火曜 08:00(Patch Tuesday当日)。承認0日、自動再起動。他ステージへのゲートは無い(独立)"
+      # patch-wsusはtest-win/stg-win/prod-winの更新元(WSUS)なので、RHEL側のmgmt-dailyと
+      # 同じ考え方でprodに合わせ、再起動は手動判断にする。
+      description   = "Windows mgmt(patch-wsus): 第2火曜 08:00(Patch Tuesday当日)。承認0日、再起動は手動(prodと同じ方針)。他ステージへのゲートは無い(独立)"
       schedule      = "cron(0 8 ? * TUE#2 *)"
       target_tags   = { PatchGroup = ["win2025-mgmt"] }
       task_type     = "AUTOMATION"
-      reboot_option = "RebootIfNeeded"
+      reboot_option = "NoReboot"
     }
   }
 

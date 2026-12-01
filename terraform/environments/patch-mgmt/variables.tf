@@ -179,6 +179,14 @@ variable "maintenance_windows" {
         max_age_hours = 6
       }
     }
+    mgmt-daily = {
+      description = "mgmt(repository/infra): 毎日06:00。承認0日、自動再起動。他ステージへのゲートは無い(独立)"
+      schedule    = "cron(0 6 * * ? *)"
+      target_tags = { PatchGroup = ["rhel10-mgmt"] }
+      # ゲートは無いが、変更カレンダーのチェックのためAUTOMATION(GatedPatchBaseline、gate未設定)を使う
+      task_type     = "AUTOMATION"
+      reboot_option = "RebootIfNeeded"
+    }
     # Windows(Patch Tuesday起点の月次サイクル。RHELの週次とは別系統)
     test-monthly-win = {
       description = "Windows test: 第3火曜 08:00(Patch Tuesday=第2火曜の1週間後)。承認0日、自動再起動"
@@ -211,6 +219,13 @@ variable "maintenance_windows" {
         patch_groups  = ["win2025-stg"]
         max_age_hours = 336 # 月によってstg(第4火曜)から翌月第1火曜までの間隔が変わるため、最長ケース(約14日)に余裕を持たせる
       }
+    }
+    mgmt-monthly-win = {
+      description   = "Windows mgmt(patch-wsus): 第2火曜 08:00(Patch Tuesday当日)。承認0日、自動再起動。他ステージへのゲートは無い(独立)"
+      schedule      = "cron(0 8 ? * TUE#2 *)"
+      target_tags   = { PatchGroup = ["win2025-mgmt"] }
+      task_type     = "AUTOMATION"
+      reboot_option = "RebootIfNeeded"
     }
   }
 

@@ -212,7 +212,7 @@ target_tags = { PatchGroup = ["rhel10-prod"], App = ["app-a", "app-b"] }
 | `rhel10-test` | 0日後に自動承認 | Security | Critical / Important / Moderate / Low(=全部) |
 | `rhel10-stg` | 1日後に自動承認 | 同上 | 同上 |
 | `rhel10-prod` | 2日後に自動承認 | 同上 | 同上 |
-| `rhel10-mgmt` | 0日後に自動承認 | 同上 | 同上(repository/infra。スキャンのみ) |
+| `rhel10-mgmt` | 0日後に自動承認 | 同上 | 同上(repository/infra。他ステージへのゲートは無い独立したウィンドウ) |
 
 分類・深刻度に指定できる値は OS ごとに決まっている。絞り込みを変えるときは次で確認できる:
 
@@ -246,6 +246,8 @@ AWS のドキュメントでは更新日(Updated Date)が基準と説明され�
 | `test-weekly` | 毎週火 02:00 | PatchGroup=rhel10-test | AUTOMATION | 自動 | なし |
 | `stg-weekly` | 毎週水 02:00 | PatchGroup=rhel10-stg | AUTOMATION | 自動 | test-weekly が成功 |
 | `prod-weekly` | 毎週金 02:00 | PatchGroup=rhel10-prod | AUTOMATION | 手動 | stg-weekly が成功 |
+| `mgmt-daily` | 毎日06:00 | PatchGroup=rhel10-mgmt | AUTOMATION | 自動 | なし(repository/infra、他ステージと独立) |
+| `mgmt-monthly-win` | 第2火曜(Patch Tuesday当日)08:00 | PatchGroup=win2025-mgmt | AUTOMATION | 自動 | なし(patch-wsus、他ステージと独立) |
 
 1週間の流れの例(10/20 の週):
 

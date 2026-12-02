@@ -60,3 +60,12 @@ resource "aws_route53_record" "argocd_tailscale" {
   ttl     = 300
   records = [var.tailscale_home_ip]
 }
+
+# パッチ管理ラボの学習ノート(静的ページ)も同じホスト上のGatewayで受ける。
+resource "aws_route53_record" "notes_tailscale" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = "notes.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [var.tailscale_home_ip]
+}

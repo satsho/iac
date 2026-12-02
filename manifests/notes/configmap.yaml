@@ -1,0 +1,476 @@
+# 学習ノートの静的HTMLページ。中身はAnsibleやTerraformの作業ではなく、
+# 会話の中でまとめた技術ノートをそのまま貼り付けたもの。内容を更新する時は
+# このConfigMap全体を作り直す(nginxがマウントしているファイルなので、
+# ConfigMap更新後はPodの再起動が必要。kubectl rollout restart deployment/notes -n notesでも可)。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: notes-html
+  namespace: notes
+data:
+  index.html: |
+    <!doctype html>
+    <html lang="ja">
+    <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <title>パッチ管理ラボ学習ノート</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+    :root{
+      --bg:#f5f7f9; --surface:#ffffff; --surface-2:#eef2f5;
+      --border:#d7dde3; --border-strong:#aab3bb;
+      --fg:#1b2430; --fg-muted:#5c6773;
+      --accent:#0f766e; --accent-soft:#e3f3f1;
+      --warn:#9a5b12; --warn-soft:#fbead1;
+      --code-bg:#eef1f4; --code-fg:#163a37;
+    }
+    @media (prefers-color-scheme: dark){
+      :root:not([data-theme="light"]){
+        --bg:#0f1317; --surface:#171d23; --surface-2:#1d242b;
+        --border:#333e47; --border-strong:#4c5a65;
+        --fg:#e7edf2; --fg-muted:#93a2ac;
+        --accent:#2dd4bf; --accent-soft:#113b37;
+        --warn:#f2b35c; --warn-soft:#2f2412;
+        --code-bg:#1b2229; --code-fg:#7ee8dc;
+        color-scheme:dark;
+      }
+    }
+    :root[data-theme="dark"]{
+      --bg:#0f1317; --surface:#171d23; --surface-2:#1d242b;
+      --border:#333e47; --border-strong:#4c5a65;
+      --fg:#e7edf2; --fg-muted:#93a2ac;
+      --accent:#2dd4bf; --accent-soft:#113b37;
+      --warn:#f2b35c; --warn-soft:#2f2412;
+      --code-bg:#1b2229; --code-fg:#7ee8dc;
+      color-scheme:dark;
+    }
+
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0}
+    body{
+      background:var(--bg); color:var(--fg);
+      font-family:'Inter',system-ui,-apple-system,"Hiragino Kaku Gothic ProN","Noto Sans JP",sans-serif;
+      line-height:1.75;
+      padding-left:max(16px, env(safe-area-inset-left,0px));
+      padding-right:max(16px, env(safe-area-inset-right,0px));
+    }
+    .shell{display:grid; grid-template-columns:260px minmax(0,1fr); gap:0; max-width:1180px; margin:0 auto}
+    @media (max-width:860px){ .shell{grid-template-columns:1fr} }
+
+    /* ---- sidebar ---- */
+    nav.toc{
+      position:sticky; top:0; align-self:start; max-height:100vh; overflow-y:auto;
+      padding:28px 18px 40px; border-right:1px solid var(--border);
+    }
+    @media (max-width:860px){ nav.toc{position:static; max-height:none; border-right:none; border-bottom:1px solid var(--border); padding-bottom:20px} }
+    nav.toc .brand{
+      font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:0.95rem;
+      color:var(--fg); margin:0 0 4px;
+    }
+    nav.toc .meta{color:var(--fg-muted); font-size:0.78rem; margin:0 0 20px}
+    nav.toc ol{list-style:none; margin:0; padding:0; counter-reset:toc}
+    nav.toc li{margin:0 0 2px}
+    nav.toc a{
+      display:block; padding:7px 10px; border-radius:7px;
+      color:var(--fg-muted); text-decoration:none; font-size:0.86rem;
+    }
+    nav.toc a:hover{background:var(--surface-2); color:var(--fg)}
+    nav.toc .sub a{padding-left:22px; font-size:0.8rem}
+
+    /* ---- main content ---- */
+    main{padding:28px 28px 90px; min-width:0}
+    header.hero{margin-bottom:8px}
+    h1{
+      font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.7rem;
+      letter-spacing:-0.01em; margin:0 0 8px;
+    }
+    .byline{color:var(--fg-muted); font-size:0.85rem; margin:0 0 28px}
+
+    section{margin:0 0 56px; scroll-margin-top:16px}
+    section h2{
+      font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.3rem;
+      border-bottom:1px solid var(--border); padding-bottom:10px; margin:0 0 18px;
+      scroll-margin-top:16px;
+    }
+    section h3{
+      font-family:'Space Grotesk',sans-serif; font-weight:600; font-size:1.05rem;
+      margin:30px 0 12px; scroll-margin-top:16px;
+    }
+    p{margin:0 0 14px; max-width:68ch}
+    ul,ol{margin:0 0 16px; padding-left:1.3em; max-width:68ch}
+    li{margin:0 0 7px}
+    strong{color:var(--fg); font-weight:700}
+    code{
+      font-family:'JetBrains Mono',ui-monospace,monospace; font-size:0.86em;
+      background:var(--code-bg); color:var(--code-fg);
+      padding:0.1em 0.4em; border-radius:4px;
+    }
+    pre{
+      background:var(--code-bg); border:1px solid var(--border);
+      border-radius:10px; padding:14px 16px; overflow-x:auto;
+      font-family:'JetBrains Mono',ui-monospace,monospace; font-size:0.82rem;
+      line-height:1.6; margin:0 0 16px;
+    }
+    pre code{background:none; padding:0; color:var(--code-fg)}
+
+    blockquote{
+      margin:0 0 18px; padding:14px 18px; border-left:3px solid var(--accent);
+      background:var(--accent-soft); border-radius:0 8px 8px 0; max-width:66ch;
+    }
+    blockquote p{margin:0; color:var(--fg)}
+
+    .callout{
+      margin:0 0 18px; padding:14px 18px; border-left:3px solid var(--warn);
+      background:var(--warn-soft); border-radius:0 8px 8px 0; max-width:66ch;
+    }
+
+    table{border-collapse:collapse; width:100%; margin:0 0 18px; font-size:0.9rem}
+    th,td{border:1px solid var(--border); padding:8px 12px; text-align:left; vertical-align:top}
+    th{background:var(--surface-2); font-weight:600}
+    .table-wrap{overflow-x:auto; margin:0 0 18px}
+
+    .timeline{list-style:none; margin:0 0 10px; padding:0; max-width:70ch}
+    .timeline li{
+      position:relative; padding:0 0 26px 30px; border-left:2px solid var(--border);
+    }
+    .timeline li:last-child{border-left-color:transparent; padding-bottom:0}
+    .timeline li::before{
+      content:attr(data-n); position:absolute; left:-15px; top:-2px;
+      width:28px; height:28px; border-radius:50%; background:var(--accent);
+      color:#fff; font-size:0.78rem; font-weight:700; display:flex; align-items:center; justify-content:center;
+    }
+    .timeline h3{margin:0 0 6px}
+    .timeline p,.timeline ul{margin-bottom:8px}
+
+    .back-top{
+      display:inline-block; margin-top:4px; font-size:0.8rem; color:var(--fg-muted); text-decoration:none;
+    }
+    .back-top:hover{color:var(--accent)}
+
+    footer{
+      color:var(--fg-muted); font-size:0.78rem; padding:30px 0 10px; border-top:1px solid var(--border); margin-top:30px;
+    }
+    </style>
+    </head>
+    <body>
+    <div class="shell">
+
+    <nav class="toc" aria-label="目次">
+      <p class="brand">パッチ管理ラボ学習ノート</p>
+      <p class="meta">as of 2026-12-02</p>
+      <ol>
+        <li><a href="#timeline">全体の流れ: 0から今までの時系列</a></li>
+        <li><a href="#overview">概要</a></li>
+        <li><a href="#golden-image">ゴールデンイメージとクローン運用</a>
+          <ol class="sub">
+            <li><a href="#sysprep">sysprepとSIDの仕組み</a></li>
+            <li><a href="#mac">NICのMACアドレスは重複しない</a></li>
+          </ol>
+        </li>
+        <li><a href="#offline-inject">クローン後のオフライン注入技術</a>
+          <ol class="sub">
+            <li><a href="#virt-customize-broken">virt-customizeが壊れた理由</a></li>
+            <li><a href="#qemu-nbd">代替手順: qemu-nbd方式</a></li>
+            <li><a href="#chicken-egg">SSH鍵の鶏と卵問題</a></li>
+          </ol>
+        </li>
+        <li><a href="#provisioning">VMプロビジョニングの流れ</a></li>
+        <li><a href="#systemd">systemdの運用知識</a></li>
+        <li><a href="#patch-manager">AWS Patch Managerの仕組み</a></li>
+        <li><a href="#iac">Infrastructure as Codeの運用パターン</a></li>
+        <li><a href="#gitops">GitOps(ArgoCD)とGateway API</a></li>
+        <li><a href="#debugging">障害調査の考え方</a></li>
+      </ol>
+    </nav>
+
+    <main>
+    <header class="hero">
+      <h1>パッチ管理ラボ学習ノート</h1>
+      <p class="byline">2026-12-02 更新</p>
+    </header>
+
+    <section id="timeline">
+      <h2>全体の流れ: 0から今までの時系列</h2>
+      <p>目標は、AWS Systems Manager Patch Managerの検証のために、家のKVMホスト(rancher)上にRHEL 5台+Windows 4台のラボを作り、Terraform(AWS側)+Ansible(家のサーバ側)で丸ごとコード管理すること。以下は、そこに至るまでに実際に起きた順番。</p>
+
+      <ol class="timeline">
+        <li data-n="1"><h3>RHEL側は順調に完成</h3>
+          <p>repository/infra/test/stg/prodの5台は、ゴールデンイメージ+クローン+virt-customizeでの固定IP注入という設計がそのまま動いた。NTFSが絡まないので、この段階ではvirt-customizeに問題は無かった。</p>
+        </li>
+        <li data-n="2"><h3>Windowsのゴールデンイメージ作りでPackerが沼る</h3>
+          <p>Windows Server 2025のゴールデンイメージをPackerで自動ビルドしようとしたが、「Loading files」の表示のまま無限ループする不具合にぶつかった。CPU設定・ディスクインターフェース・NICモデル・autounattend.xmlのファイル名規則・qemuargsの<code>-drive</code>衝突バグなど、思いつく限りの原因を一つずつ検証して潰したが、最終的に解消しなかった。</p>
+        </li>
+        <li data-n="3"><h3>方針転換: 既に動いているものを探す</h3>
+          <p>ここで「問題を解消するのではなく、すでに実績のある手順を探して試す」という判断がされた。Packerでの自動化は諦め、既に動いていた<code>patch-test-win</code>と同じ構成を手動の<code>virt-install</code>で再現する方式に切り替えた。これでゴールデンイメージ自体は完成。</p>
+        </li>
+        <li data-n="4"><h3>クローン後の仕上げで、今度はWindowsでvirt-customizeが壊れる</h3>
+          <p>ゴールデンイメージができても、クローンしたディスクへ固定IP・コンピュータ名を注入する工程(<code>virt-customize</code>)が「no operating systems were found」で失敗した。詳細ログを追うと、RHEL 10にはlibguestfsのNTFSサポート(<code>guestfs-winsupport</code>)がまだ提供されていないことが根本原因と判明。<code>qemu-nbd</code>+<code>ntfs-3g</code>+<code>hivexregedit</code>で、Linuxホストから直接ディスクを編集する方式に作り直した。</p>
+        </li>
+        <li data-n="5"><h3>実機テストで問題が芋づる式に出る</h3>
+          <p>新方式を実際にrancherで試すと、立て続けに問題が見つかった。</p>
+          <ul>
+            <li><code>hivexregedit</code>コマンド自体が未インストールだった → パッケージを追加</li>
+            <li>SSMへのタグ付けでIAM権限不足(<code>ssm:AddTagsToResource</code>)が発覚 → IAMロールに権限を追加</li>
+            <li>クローンしたWindowsにSSHできない(鍵が無い)問題が発覚 → 「鍵の登録自体がSSH経由で行われる」という鶏と卵の構造に気づき、firstbootスクリプトの中で先に鍵を書き込む方式に変更</li>
+          </ul>
+          <p>これで<code>patch-wsus</code>への新方式での自動注入が成功した。</p>
+        </li>
+        <li data-n="6"><h3>運用に入ってから見つかった設計の穴</h3>
+          <p>実際に動かし始めると、また別の問題が見つかった。</p>
+          <ul>
+            <li>VM電源スケジュール(平日のみ)とメンテナンスウィンドウ(曜日を変更した後)がズレて、週末だけ非準拠になっていた</li>
+            <li>repository/infra/patch-wsus(mgmt系)にはそもそも自動パッチ適用のメンテナンスウィンドウが無く、スキャンのみだった(実際に9日間パッチが当たっていないことを確認) → ウィンドウを追加</li>
+            <li>mgmt系の自動再起動設定が、prodの方針(手動判断で再起動)とズレていた → 統一</li>
+          </ul>
+        </li>
+        <li data-n="7"><h3>周辺の運用知識を固める</h3>
+          <p>並行して、GitOps(ArgoCD)でのKeycloak/Grafana/Kiali/ArgoCD自身の外部公開、Gateway API+Traefik+cert-managerの構成、k3sの<code>svclb</code>の仕組みなども整理した。</p>
+        </li>
+      </ol>
+
+      <h3>今のところの状態</h3>
+      <p>RHEL/Windowsとも「ゴールデンイメージ→クローン→firstboot注入」の自動化が一通り通るようになり、mgmt系を含めた全グループに自動パッチ適用の設定が入っている。rancherの過去の不審なクラッシュ履歴も、電源断が原因でありパッチ管理側の不具合ではないと判明済み。</p>
+    </section>
+
+    <section id="overview">
+      <h2>概要</h2>
+      <p>この文書は、ホームラボのパッチ管理環境(AWS Systems Manager Patch Manager + KVM上のRHEL/Windows VM群)を構築する過程で出てきた技術を、後で読み返して実力にできる形にまとめたものです。単なる作業ログではなく、「なぜそうなっているか」「一般化するとどういう教訓か」を中心に書いています。</p>
+      <p>各セクションは、実際にこのラボで起きた具体的な出来事に対応しています。</p>
+      <div class="table-wrap">
+      <table>
+        <tr><th>セクション</th><th>対応する出来事</th></tr>
+        <tr><td>ゴールデンイメージとクローン運用</td><td>Windows/RHELを1台だけフルインストールし、残りはクローンする設計</td></tr>
+        <tr><td>クローン後のオフライン注入技術</td><td>virt-customizeがRHEL 10でWindowsを扱えず、qemu-nbd方式に置き換えた一件</td></tr>
+        <tr><td>systemdの運用知識</td><td>reposyncの実行履歴確認、rancherの再起動原因調査</td></tr>
+        <tr><td>AWS Patch Managerの仕組み</td><td>stg非準拠問題、承認日数の誤解、ミラー欠落時の挙動</td></tr>
+        <tr><td>Infrastructure as Codeの運用パターン</td><td>Terraform/Ansibleの役割分担、workflow_dispatchの実行</td></tr>
+        <tr><td>障害調査の考え方</td><td>「no operating systems」エラーの原因特定、電源断の切り分け</td></tr>
+      </table>
+      </div>
+      <p>読み方としては、最初から通して読むより、気になるセクションから読んで、具体例のところを特に覚えるのがおすすめです。</p>
+    </section>
+
+    <section id="golden-image">
+      <h2>ゴールデンイメージとクローン運用</h2>
+      <p><strong>課題</strong>: 9台(RHEL 5台+Windows 4台)を毎回フルインストールするのは時間がかかり、インストーラの不安定さに毎回当たるリスクがある。<strong>解決</strong>: フルインストールは1台だけ行い、そのディスク(qcow2)を<strong>ゴールデンイメージ</strong>として保存。他の台はそれをqcow2のbacking fileとして<strong>クローン</strong>(数秒〜数十秒で完了)する。</p>
+
+      <h3 id="sysprep">sysprepとSIDの仕組み(誤解しやすい点)</h3>
+      <p><code>sysprep</code>は<code>C:\Windows\System32\Sysprep\sysprep.exe</code>に実際に入っているコマンド。<code>sysprep /generalize /oobe /shutdown</code>を実行しても、<strong>その場でSIDがランダムにはならない</strong>。やっていることは「SID・ドライバ情報を消して『まだ初期化されていない』フラグを立てる」だけ。実際にランダムSIDが生成されるのは、<strong>クローンされた各VMが自分の初回起動時に自動で行うspecializeフェーズ</strong>で。</p>
+      <blockquote><p>例: ゴールデンイメージで<code>/generalize</code>を実行して電源を切り、そこから4台クローンする。その4台がそれぞれ初めて起動した時に、<strong>それぞれ別々の</strong>ランダムSIDを自分で生成する。「出荷前に製造番号を決めるのではなく、出荷先で最初に箱を開けた時に各自が製造番号を刻む」というイメージ。</p></blockquote>
+
+      <h3>このラボがsysprepを使っていない理由</h3>
+      <p><code>sysprep</code>には実行回数の上限があり、イメージを作り直すたびに1回消費する。このラボは「ADドメインに参加しないワークグループ構成で、SSH/SSMだけで管理する」という前提を置いて、<strong>コンピュータ名とSIDの重複を容認</strong>し、sysprepを意図的に使っていない。これは設計上の制約であり、AD参加やSMB共有が必要になった時点では成り立たなくなる。</p>
+
+      <h3 id="mac">NICのMACアドレスは重複しない</h3>
+      <p>SID/ホスト名と違い、<strong>NICのMACアドレスは各VMごとに個別に指定</strong>している(<code>virt-install</code>の<code>--network</code>で)。同じゴールデンイメージからクローンしていても、MACが違うのでネットワーク上での衝突は起きない。Windows側もMACでNICを識別するので、ゴールデンイメージ内の元のMACとは別のハードウェアとして認識される(firstbootスクリプトがMACでNICを検索してIPを設定するのはこのため)。</p>
+      <p><strong>要点</strong>: クローンで重複するもの(SID・Sysprep前のコンピュータ名)と、重複しないように設計されているもの(MACアドレス)を区別して考えること。</p>
+    </section>
+
+    <section id="offline-inject">
+      <h2>クローン後のオフライン注入技術</h2>
+      <p>クローンしたWindowsディスクに、起動させずに固定IPやコンピュータ名を注入する必要があった(起動してから1台ずつ手で設定するのではなく、クローンの段階で済ませるように)。</p>
+
+      <h3 id="virt-customize-broken">virt-customize/libguestfsが壊れた理由</h3>
+      <p><code>virt-customize</code>(libguestfs)は、ディスクに安全にアクセスするために自分専用の容器(「アプリアンス」)を裏で立て、その中でディスクをマウントして編集する。WindowsのNTFSをマウントするには<code>guestfs-winsupport</code>パッケージがこのアプリアンス内に必要だが、<strong>RHEL 10向けにはまだ提供されていない</strong>。ホストに<code>ntfs-3g</code>を直接入れても、容器の中には反映されず<code>mount: unknown filesystem type 'ntfs'</code>で失敗する(<code>virt-customize -v -x</code>の詳細ログで確認)。</p>
+      <blockquote><p>教訓: 最初は「クローンが壊れているのか?」「キャッシュが古いのか?」といった別の仮説を立てたが、新しいクローンでも再現し、キャッシュを消しても治らず、最終的に詳細ログで確定した。競合する仮説を具体的な検証で消していく進め方が大切。</p></blockquote>
+
+      <h3 id="qemu-nbd">代替手順: qemu-nbd + ntfs-3g + hivexregedit</h3>
+      <p><code>virt-customize</code>のアプリアンスを介さず、<strong>ホストのプロセスが直接</strong>qcow2の中のNTFSストレージを扱う:</p>
+      <ol>
+        <li><code>qemu-nbd --connect=/dev/nbd0 -f qcow2 &lt;path&gt;</code> — qcow2ファイルを<code>/dev/nbd0</code>という通常のブロックデバイスとして公開</li>
+        <li><code>mount -t ntfs-3g /dev/nbd0p2 &lt;mountpoint&gt;</code> — ホストの<code>ntfs-3g</code>でそのままマウント(ゲストOSを一切起動しない)</li>
+        <li>firstbootスクリプトを配置し、<code>hivexregedit --merge</code> でオフラインのSOFTWAREレジストリハイブに<code>RunOnce</code>エントリを直接追加(次回起動時に1回だけ実行させる仕組み)</li>
+        <li>必ず<code>block</code>/<code>rescue</code>/<code>always</code>で囲む — 失敗しても<code>/dev/nbd0</code>を切断・アンマウントしないと、次のVMの処理で<code>/dev/nbd0</code>が使えないままになる</li>
+      </ol>
+
+      <h3 id="chicken-egg">一般化した教訓: SSH鍵の鶏と卵問題</h3>
+      <p>qemu-nbdへの置き換え後、実際にWindows VMにSSHで入れない(<code>Permission denied</code>)問題が発生した。設計上、SSH公開鍵の登録は「クローン後にSSH経由でAnsibleが行う」ことになっていたが、<strong>そのSSH接続自体が鍵がないと成立しない</strong>。鍵がないとSSHできず、SSHできないと鍵を登録できないという循環依存(鶏と卵)。</p>
+      <blockquote><p><strong>一般化</strong>: 「信頼を築くプロセス(鍵の配布)が、その信頼を前提とするチャネル(SSH)を使って行われている」タイプの循環依存は、設計時に最も見落とされやすい。新しい認証手段を導入する時は「最初の1回だけはどうやって信頼を成立させるのか」を別途考える必要がある。</p></blockquote>
+      <p><strong>解決</strong>: SSHを使わないオフラインのfirstbootステップ(上記のhivexregeditで仕込んだRunOnceステップ)の中で先に鍵を書き込んでおく。これによって、SSH接続を試す時にはすでに鍵が使える状態になっている。</p>
+    </section>
+
+    <section id="provisioning">
+      <h2>VMプロビジョニングの流れ</h2>
+      <p>ゴールデンイメージがあっても、実際にVMを立てて使えるようにするまでには、いくつか超えるべき壁がある。<code>site.yml</code>がどうやってこれを安全にやっているか。</p>
+
+      <h3>冪等(idempotent)な設計: 「既存のVMは追い越さない」</h3>
+      <p><code>site.yml</code>は毎回<code>virsh</code>で既存のVMを全部検査し、<strong>まだ存在しないVMだけ</strong>を新規作成対象にする(<code>Pick the VMs that do not exist yet</code>)。このため、<code>ansible-playbook -K site.yml</code>を<strong>何回実行しても安全</strong>(2回目以降は既存VMをそのまま返すだけ)。クローン自体も<code>qemu-img create ... --creates: &lt;path&gt;</code>で、ファイルがすでにあればスキップする。</p>
+      <blockquote><p>具体例: トラブルで<code>patch-wsus</code>を作り直す時、<code>virsh undefine</code>+<code>rm -rf</code>で消してから再度<code>site.yml</code>を走らせた。他の8台は「すでにある」と判定されて再作成されず、<code>patch-wsus</code>だけが新規扱いになった。</p></blockquote>
+
+      <h3>動的インベントリ(<code>add_host</code>)</h3>
+      <p>新しく作ったVMは、静的なインベントリファイルに事前に書いておくのではなく、<code>ansible.builtin.add_host</code>で<strong>その場(同じplaybook実行中)でインベントリに追加</strong>する。これにより、今作ったばかりのVMに、同じ実行の後半ですぐSSH接続して設定できる(別のPlaybookを走らせる必要がない)。</p>
+    <pre><code>- name: Add the VMs to the inventory of this run
+      ansible.builtin.add_host:
+        name: "{{ item.name }}"
+        groups: ["lab", "lab_{{ item.role }}"]
+        ansible_host: "{{ (item.nics | first).address }}"</code></pre>
+
+      <h3>ディスク/NICの「バス」一致要件</h3>
+      <p>ゴールデンイメージが内部で持っているディスクコントローラ(<code>bus=sata</code>か<code>virtio</code>か)とNICモデル(<code>model=virtio</code>か<code>e1000</code>か)は、<strong>クローンしたVMを<code>virt-install</code>する時に必ず同じ値を指定</strong>する必要がある。オフラインのディスクは、どのバスで接続されるかを知らない(マウントした瞬間のドライバの状態がすでに固定されている)ため、不一致だと読めないディスク・認識されないNICになって起動しない。</p>
+      <blockquote><p>実際に起きたこと: クローンの<code>virt-install</code>のディスク指定は元々<code>bus=virtio</code>だったが、<code>virsh dumpxml windows2025-golden-manual</code>で確認したゴールデンイメージの実際の構成は<code>bus=sata</code>。クローン側を<code>sata</code>に合わせて修正した。</p></blockquote>
+
+      <h3>SSM Hybrid Activationへの登録</h3>
+      <p>家のKVMホスト上のVMはAWSの中にEC2インスタンスとして存在しない。<strong>SSM Hybrid Activation</strong>(一時発行のアクティベーションコード/IDで、オンプレミスのサーバをマネージドインスタンス化する仕組み)で登録する。どのIAMロールでアクティベーションを作っているかを<code>site.yml</code>が実行時に毎回出力する(権限不足に早く気づくための確認)。このIAMロールに必要な権限(<code>ssm:AddTagsToResource</code>等)を付け忘れると、VM自身のタグ付けなどが失敗して残る。</p>
+
+      <h3>データディスクのアタッチ(kvm-finish.yml)</h3>
+      <p>パッチ対象のリポジトリを同期する用の大きいデータディスク(<code>patch-repository</code>、150GB)は、OSディスク(クローン+注入済み)と別にあとから<code>virsh attach-device</code>で追加している(<code>kvm-finish.yml</code>)。OSディスクのクローンは速くすむが、大きいデータディスクを毎回ゴールデンイメージ側に入れておく必要はない、という切り分け。最後に<code>virt-install --noautoconsole</code>で起動し、自動起動(autostart)を有効にする。</p>
+    </section>
+
+    <section id="systemd">
+      <h2>systemdの運用知識</h2>
+      <h3>OnCalendarの構文</h3>
+      <p><code>systemd.timer</code>の<code>OnCalendar</code>は、曜日を指定するかどうかで書き方が大きく違う。</p>
+      <div class="table-wrap">
+      <table>
+        <tr><th>書き方</th><th>意味</th></tr>
+        <tr><td><code>Mon..Fri 07:00:00</code></td><td>平日のみ(曜日指定)</td></tr>
+        <tr><td><code>*-*-* 07:00:00</code></td><td>毎日(曜日の制約なし)</td></tr>
+      </table>
+      </div>
+      <p>このラボでは、VMの電源スケジュールを<code>Mon..Fri</code>で設定したまま、AWS側のパッチウィンドウを土曜日にも対応させた結果、VMが起きていない日にウィンドウが空振りする、といった不整合が実際に起きた。毎日実行にするなら、電源スケジュールとAWS側のスケジュールを<strong>両方とも</strong><code>*-*-* HH:MM:SS</code>形式に変える必要がある。</p>
+
+      <h3>systemd timerがjournalctlに残す利点</h3>
+      <p><code>systemd</code>が管理するサービス(timerから起動するものを含め)は、標準出力・エラー出力が<strong>自動で<code>journalctl</code>に記録される</strong>。<code>cron</code>だと別途ログ設定しないと記録が残らないことが多いが、systemdタイマーはその心配が不要。</p>
+    <pre><code># いつ実行されて、成功したかを一行ごとに確認
+    journalctl -u patch-reposync.service --no-pager --since "-7 days" | grep -E "Starting|Finished|Main process exited"</code></pre>
+
+      <h3>journalの永続化(重要)</h3>
+      <p><code>journalctl --list-boots</code>実行時に「<code>no persistent journal was found</code>」と出たら、<strong>過去の起動のログが残っていない</strong>(揮発性ストレージのみ)ということ。実際にVMがクラッシュした直後に原因を調べようとして、記録が何も残っていなく追えなかった。事前に設定しておくべきだった。</p>
+    <pre><code>sudo mkdir -p /var/log/journal
+    sudo systemd-tmpfiles --create --prefix /var/log/journal
+    sudo systemctl restart systemd-journald</code></pre>
+
+      <h3>実際に使った調査テクニック</h3>
+      <p><code>journalctl --list-boots</code>で起動履歴を見ると、通常の電源スケジュール(毎朝07:00起動)と違う時刻に起動していたり、<code>crash</code>終了していたりする行は異常のサイン。複数VMが同じ時刻にcrashしていたら、VM自体ではなく<strong>ホスト(KVMサーバ)側の障害</strong>(電源断等)を疑ってよい。</p>
+    </section>
+
+    <section id="patch-manager">
+      <h2>AWS Systems Manager Patch Managerの仕組み</h2>
+      <h3>構成要素の関係</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>要素</th><th>役割</th></tr>
+        <tr><td>パッチベースライン</td><td>どの分類(classification)・重要度(severity)のパッチを、いつ承認するか</td></tr>
+        <tr><td>メンテナンスウィンドウ</td><td>いつ・どのVMに対して、承認済みパッチを実際に実行するか</td></tr>
+        <tr><td>ゲート(gate)</td><td>前段ステージが成功していない限り次のメンテナンスウィンドウを実行しない仕組み</td></tr>
+      </table>
+      </div>
+      <p>このラボではRHEL側test(0日)→stg(1日)→prod(2日)、Windows側もPatch Tuesday起点の月次サイクルで同様の段階展開を作っている。</p>
+
+      <h3>誤解しやすい点: 「承認N日」はアドバイザリ日付からのカウント</h3>
+      <p>Patch Managerの承認日数は<strong>アドバイザリ(RHSA)の日付から数える</strong>。「前段のステージが成功してからN日」ではない。</p>
+      <blockquote>
+        <p>例: <code>RHSA-2026:1234</code>の日付が10/19(月)23:00の場合</p>
+        <div class="table-wrap">
+        <table>
+          <tr><th>ベースライン</th><th>いつから承認されるか</th></tr>
+          <tr><td>test(0日)</td><td>10/19 23:00から</td></tr>
+          <tr><td>stg(1日)</td><td>10/20 23:00から</td></tr>
+          <tr><td>prod(2日)</td><td>10/21 23:00から</td></tr>
+        </table>
+        </div>
+        <p>「stgはtestが成功したら」という条件は、承認日数ではなく<strong>メンテナンスウィンドウの実行順序+ゲートチェック</strong>で実現している。</p>
+      </blockquote>
+
+      <h3>コンプライアンス判定はローカルミラーと独立</h3>
+      <p>Patch Managerの「準拠(Compliant)」判定は、<strong>ベンダーのアドバイザリ情報</strong>(AWSが別途持つ脆弱性フィード)と、実際にインストールされているパッケージバージョンを比較して出される。これは<strong>自分のローカルミラーの内容とは独立</strong>している。</p>
+      <blockquote><p>具体例: ミラーの<code>reposync</code>がまだ走っていない(または失敗した)状態で、Patch Managerが新しいアドバイザリを検知していると、「パッチが承認されて実行されたのに、ミラーにそのパッケージが無くてインストールできず、非準拠が残る」というズレが起きる。この場合<code>dnf</code>は該当パッケージを見つけられずスキップするだけで、他の承認済みパッケージは正常にインストールされる。</p></blockquote>
+
+      <h3>実際に起きた設計のズレ: VM電源スケジュールとメンテナンスウィンドウの不整合</h3>
+      <p>VMの電源スケジュール(毎日夜間停止)を導入したあと、メンテナンスウィンドウがVM停止中の時間帯に設定されていて実行されていなかった(非準拠の原因)。次に、RHEL側が土曜日のみに変えられたが電源スケジュールは平日のみのままだったため、土曜日はそもそもVMが起きていなくウィンドウが空振りしていた。<strong>関連する複数の設定(VM電源・メンテナンスウィンドウ)は常に整合させておく必要がある</strong>という教訓。</p>
+    </section>
+
+    <section id="iac">
+      <h2>Infrastructure as Codeの運用パターン</h2>
+      <h3>TerraformとAnsibleの役割分担</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th></th><th>担うこと</th><th>例</th></tr>
+        <tr><td>Terraform</td><td>AWS側の宣言的なポリシー</td><td>パッチベースライン、メンテナンスウィンドウ、IAM</td></tr>
+        <tr><td>Ansible</td><td>家のサーバ側の手続き的な設定</td><td>VM作成、固定IP注入、SSH鍵配布</td></tr>
+      </table>
+      </div>
+      <p>「何をどうあるべきか(ポリシー)」と「どうやってその状態にするか(手順)」を分けているので、どちらを直すかが判断しやすい。</p>
+
+      <h3>GitHub Actionsのworkflow_dispatchが手動トリガー必須な理由</h3>
+      <p>Terraformのapplyは実際にAWSの課金リソースを変える危険な操作なので、<code>main</code>ブランチへのmergeだけで自動実行しないように<code>workflow_dispatch</code>(手動トリガー、<code>action: plan/apply/destroy</code>の選択式)にしてある。</p>
+    <pre><code># gh apiで手動トリガー(gh pr/gh issueなどの個別コマンドは使えない環境だった)
+    gh api repos/&lt;owner&gt;/&lt;repo&gt;/actions/workflows/&lt;workflow&gt;.yml/dispatches \
+      -X POST -f ref=main -f "inputs[action]=apply"</code></pre>
+      <p>スマホのGitHubアプリからでも、Actionsタブ→対象ワークフロー→「Run workflow」で同じことができる。</p>
+
+      <h3>PRベースの変更フローがもたらす利点</h3>
+      <p>今回の作業では、修正を加えるたびにこの形を繰り返した:</p>
+      <ol>
+        <li>ブランチで修正しcommit/push</li>
+        <li>PRを作成(変更の理由・影響を本文に明記)</li>
+        <li>マージして<code>workflow_dispatch</code>でapply</li>
+        <li>実機で確認し、問題があれば次のPRで修正</li>
+      </ol>
+      <p>この繰り返しによって、<strong>「なぜそうしたか」が全てcommitログとPRに残る</strong>。これは会話ログにしか残らない決定理由とは大きく違う。</p>
+    </section>
+
+    <section id="gitops">
+      <h2>GitOps(ArgoCD)とGateway API</h2>
+      <p>このラボよりさらに前に取り組んだ、Kubernetesクラスタ側(ArgoCDでサービスを外部公開する)の作業からの教訓です。例として「ArgoCD自身をブラウザから見られるようにする」というタスクで出てきました。</p>
+
+      <h3>ArgoCDのApp-of-Appsパターン</h3>
+      <p>ArgoCDの<code>Application</code>リソースが、特定のディレクトリ全体(例: <code>manifests/gateway/</code>)を監視し、<code>automated: {prune: true, selfHeal: true}</code>にしてある。つまり<strong>新しいYAMLファイルをそのディレクトリに置いてgitにpushするだけで、ArgoCDが自動で検知してクラスタに反映してくれる</strong>。手動で<code>kubectl apply</code>する必要がない。</p>
+    <pre><code># Applicationが古いコミットのまま固まっている時に、即座に再同期させる
+    kubectl annotate application &lt;name&gt; -n argocd argocd.argoproj.io/refresh=hard --overwrite</code></pre>
+      <p>実際にこれが必要だったのは、ArgoCDの<code>Application</code>が<code>main</code>ブランチを追いかけているのに、マージしたばかりの新しいコミットをまだ取り込んでいなかった(古いコミットのSHAにピン留めされたまま)時。手動でこの注釈をつけることで、gitから即座に再フェッチさせられる。</p>
+
+      <h3>Gateway API + Traefik + cert-managerの構成パターン</h3>
+      <p>新しいサービスをTLS付きで外部公開する時の、このクラスタでの決まった型:</p>
+      <ol>
+        <li>そのサービス自身の名前空間に<code>HTTPRoute</code>を作る(ルーティング先を指定)</li>
+        <li>ホスト名を、共有の<code>Certificate</code>リソースの<code>dnsNames</code>に追加する(cert-manager + Let's Encrypt + Route53のDNS-01チャレンジで証明書を発行)</li>
+        <li>Route53にAレコードを追加し、家のTailscale IPを指す</li>
+        <li>Gatewayの<code>websecure</code>リスナーがTLSを終端し、<strong>平文のHTTPで</strong>バックエンドに転送する</li>
+      </ol>
+      <p><strong>重要な落とし穴</strong>: 4番の設計から、バックエンド自身がHTTPS強制リダイレクトをしていると無限リダイレクトループになる。ArgoCD自身を公開した時、ArgoCDサーバがデフォルトでHTTPS強制だったため、<code>argocd-cmd-params-cm</code>というConfigMapで<code>--insecure</code>を設定してこれを無効化する必要があった。</p>
+      <blockquote><p>教訓: 「ロードバランサ/GatewayがTLSを終端して、裏側は平文で転送する」という構成では、バックエンド側のHTTPS強制設定を必ず確認する。これはこのサービス固有の設定ではなく、このGateway構成に乗せる<strong>全てのサービスに共通する</strong>チェックポイント。</p></blockquote>
+
+      <h3>その他の細かい教訓</h3>
+      <ul>
+        <li>Route53にレコードを作った直後に名前解決できなくても、<strong>DNSのネガティブキャッシュ</strong>が原因のことがある。少し待って再試行する</li>
+        <li>Terraformのworkflowはmainにmergeしただけでは実行されない(前述の<code>workflow_dispatch</code>の話と同じ)。GitHub ActionsのワークフローをWeb UIかAPIで手動実行しないと、AWS側(Route53等)には反映されない</li>
+      </ul>
+    </section>
+
+    <section id="debugging">
+      <h2>障害調査の考え方</h2>
+      <p>今回実際に使った型: <strong>立てた仮説を、一つひとつ具体的な検証で機械的に消していく</strong>。ひらめきで結論を出さず、最後に残った一つを真の原因とする。</p>
+
+      <h3>具体例1: virt-customizeが失敗する原因特定</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>仮説</th><th>検証方法</th><th>結果</th></tr>
+        <tr><td>クローンが壊れている</td><td>クローンを一から作り直す</td><td>同じエラーで否定</td></tr>
+        <tr><td>アプリアンスのキャッシュが古い</td><td><code>rm -rf /var/tmp/.guestfs-*</code>でクリア</td><td>同じエラーで否定</td></tr>
+        <tr><td>NTFSサポートがそもそも無い</td><td><code>virt-customize -v -x</code>の詳細ログで<code>mount: unknown filesystem type 'ntfs'</code>を確認</td><td><strong>確定</strong></td></tr>
+      </table>
+      </div>
+      <p>工具を使った裏づけ(詳細ログ)があったからこそ、最後の仮説を自信を持って確定できた。</p>
+
+      <h3>具体例2: rancherの電源断を特定した手順</h3>
+      <ol>
+        <li><code>patch-prod</code>の<code>journalctl --list-boots</code>で、通常の07:00起動ではない19:02にクラッシュしていることを発見</li>
+        <li>別の調査(rancherのDHCP確認)で偶然見ていた<code>rancher</code>の<code>last reboot</code>を思い出し、同じ日の19:01にホスト自体も再起動していたことに気づく</li>
+        <li>時刻が1分差で一致していたため、「ホストが落ちて全VMが巻き込まれた」と結論</li>
+        <li>最終的に本人の「電源が抜けて落ちていた」で裏付けが取れた</li>
+      </ol>
+      <p><strong>教訓</strong>: 1つのVMだけを調べていても気づけない。<strong>全体の起動ログを並べて比較する</strong>と、ホストレベルの共通点が見えてくる。</p>
+
+      <h3>人間側のミスに気づくコツ</h3>
+      <p>会話の中で、ユーザーが<strong>前のターミナル出力をそのまま再パスしてしまっている</strong>ことが数回あった(数字が完全に一致、プロンプトが違うなど)。<strong>数値が前回と完全一致するのは不自然</strong>と思って指摘することで、時間を無駄にしなかった。調査を人に依頼するときは、結果の整合性(プロンプトと合っているか)も常に自分で確認する。</p>
+    </section>
+
+    <footer>パッチ管理ラボ学習ノート &middot; <a class="back-top" href="#timeline">先頭に戻る</a></footer>
+    </main>
+    </div>
+    </body>
+    </html>
+

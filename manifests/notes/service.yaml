@@ -1,0 +1,13 @@
+# HTTPRoute(Gateway API)経由だけで受ける。keycloak/grafanaと違い直接アクセス用の
+# NodePortは不要(個人のメモ用途なので、外からはGateway経由の1本で十分)。
+apiVersion: v1
+kind: Service
+metadata:
+  name: notes
+  namespace: notes
+spec:
+  selector:
+    app: notes
+  ports:
+    - port: 80
+      targetPort: 80

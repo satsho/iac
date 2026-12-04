@@ -1,0 +1,40 @@
+# GitLab omnibus(公式Dockerイメージ)が永続化を必要とする3つのディレクトリ。
+# 本家のドキュメント(docs.gitlab.com Dockerインストール)が推奨する分割に合わせている。
+# k3s標準のlocal-path provisionerを使う(storageClassNameは指定しない=デフォルト)。
+# dataがPostgreSQL・Redis・Gitaly(gitリポジトリ本体)・Container Registry等
+# ほぼ全データを持つので一番大きい。家のディスク残量に応じてここのsizeを調整すること。
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitlab-config
+  namespace: gitlab
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitlab-data
+  namespace: gitlab
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 30Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: gitlab-logs
+  namespace: gitlab
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 3Gi

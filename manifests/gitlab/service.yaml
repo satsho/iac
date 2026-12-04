@@ -1,0 +1,22 @@
+# HTTPはHTTPRoute(Gateway API)経由で受ける(keycloak/grafanaと同じパターン)。
+# SSH(git clone用)はGateway APIがTCPを扱えないため、別途NodePortで直接公開する。
+# gitlab_shell_ssh_port(deployment.yaml参照)をこのnodePortに合わせてあり、
+# クローンURLはssh://git@<ホスト>:30022/<namespace>/<repo>.gitになる。
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab
+  namespace: gitlab
+spec:
+  type: NodePort
+  selector:
+    app: gitlab
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+      nodePort: 30080
+    - name: ssh
+      port: 22
+      targetPort: 22
+      nodePort: 30022

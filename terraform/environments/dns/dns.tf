@@ -69,3 +69,14 @@ resource "aws_route53_record" "notes_tailscale" {
   ttl     = 300
   records = [var.tailscale_home_ip]
 }
+
+# GitLab(Web UI/API)も同じホスト上のGatewayで受ける。git+ssh(ポート30022)は
+# Gatewayを経由しないNodePortでの直接アクセスになるため、このAレコードに
+# 対してTailscale IP宛にそのポートで到達できる。
+resource "aws_route53_record" "gitlab_tailscale" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = "gitlab.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [var.tailscale_home_ip]
+}

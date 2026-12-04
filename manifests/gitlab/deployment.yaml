@@ -1,0 +1,101 @@
+# GitLab CE omnibus(公式イメージ)。KeycloakやGrafana同様、1個のコンテナに
+# 全部入りで動く軽量な展開方式(HelmのGitLabチャートは10個以上のPodに
+# 分かれる本格構成で、1ノードの家のk3sには重すぎるため採用しない)。
+#
+# 認証情報(gitlab-root-passwordシークレット)はGitOpsの管理対象外にしている
+# (パスワードを公開リポジトリにコミットしたくないため)。事前にkubectlで
+# 直接作成しておくこと:
+#   kubectl create namespace gitlab
+#   kubectl create secret generic gitlab-root-password -n gitlab \
+#     --from-literal=password='<任意のパスワード>'
+#
+# タグは latest 固定(gitlab/gitlab-ceには安定したバージョン番号タグが
+# 常に揃っているとは限らないため)。初回起動後に実際に入ったバージョンを
+# 確認して、落ち着いたら固定タグに切り替えること(GitLab Runner側のバージョンを
+# 合わせる時の基準にもなる)。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: gitlab
+  namespace: gitlab
+spec:
+  replicas: 1
+  # 内蔵のPostgreSQL/Redis/Gitalyのデータファイルは複数プロセスから同時に
+  # 開けないので、旧Podを止めてから起動する(Keycloakと同じ理由)。
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: gitlab
+  template:
+    metadata:
+      labels:
+        app: gitlab
+    spec:
+      containers:
+        - name: gitlab
+          image: gitlab/gitlab-ce:latest
+          env:
+            - name: GITLAB_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: gitlab-root-password
+                  key: password
+            # TraefikがTLSを終端し内部へは平文HTTPで転送するため、GitLab自身の
+            # nginxにHTTPS終端・HTTPSリダイレクトをさせない(ArgoCDの--insecureと
+            # 同じ理由。無限リダイレクトループになる)。
+            # SSH(git clone用)はHTTPRouteでは扱えないので、別途NodePort(30022)で
+            # 公開し、gitlab_shell_ssh_portをそのポート番号に合わせて、クローンURLの
+            # 表示を正しくする。
+            # 家のラボ向けにリソースを軽くするためのチューニング:
+            #   puma worker_processes=0(クラスタモード無効化でメモリ削減)
+            #   prometheus_monitoring無効化(自前のGrafana/Prometheusと重複するため)
+            #   sidekiq同時実行数を絞る
+            - name: GITLAB_OMNIBUS_CONFIG
+              value: |
+                external_url 'https://gitlab.focus4.net'
+                nginx['listen_port'] = 80
+                nginx['listen_https'] = false
+                gitlab_rails['gitlab_shell_ssh_port'] = 30022
+                puma['worker_processes'] = 0
+                prometheus_monitoring['enable'] = false
+                sidekiq['max_concurrency'] = 10
+          ports:
+            - name: http
+              containerPort: 80
+            - name: ssh
+              containerPort: 22
+          volumeMounts:
+            - name: config
+              mountPath: /etc/gitlab
+            - name: data
+              mountPath: /var/opt/gitlab
+            - name: logs
+              mountPath: /var/log/gitlab
+          resources:
+            requests:
+              cpu: "1"
+              memory: 3Gi
+            limits:
+              cpu: "3"
+              memory: 6Gi
+          # 初回起動(reconfigure)は数分〜十数分かかることがあるため、
+          # readinessProbeだけにしてlivenessProbeは付けない
+          # (付けると起動完了前に再起動ループしかねない)。
+          readinessProbe:
+            httpGet:
+              path: /-/readiness
+              port: 80
+            initialDelaySeconds: 180
+            periodSeconds: 30
+            failureThreshold: 10
+      volumes:
+        - name: config
+          persistentVolumeClaim:
+            claimName: gitlab-config
+        - name: data
+          persistentVolumeClaim:
+            claimName: gitlab-data
+        - name: logs
+          persistentVolumeClaim:
+            claimName: gitlab-logs

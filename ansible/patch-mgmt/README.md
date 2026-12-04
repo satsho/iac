@@ -1,8 +1,9 @@
 # パッチ管理検証用VM(家のサーバのKVM)
 
 [`terraform/environments/patch-mgmt`](../../terraform/environments/patch-mgmt/README.md) で検証する
-RHEL 10.2 5台(repository / infra / test / stg / prod)とWindows Server 2025 4台
-(wsus / test-win / stg-win / prod-win)を、家のサーバの KVM 上に作り、SSH で設定する playbook。
+RHEL 10.2 5台(repository / infra / test / stg / prod)とWindows Server 2025 1台
+(test-win)を、家のサーバの KVM 上に作り、SSH で設定する playbook。Windowsは段階展開(test→stg→prod)も
+WSUSも持たず、1台がWindows Updateから直接パッチを取得するだけのシンプルな構成にしている。
 設計(ネットワーク・仮想FW・パッチ適用の流れ)は Terraform 側の README を参照。
 Windows側の構築方針(sysprepを使わない等)は[`packer/README.md`](packer/README.md)の
 「Windows側の構築方針」を参照。
@@ -49,16 +50,14 @@ VM作成は2段階になっている。**フルのOSインストールはゴー�
 マネージドノード(`mi-0abc...`)のタグになり、Terraform 側のメンテナンスウィンドウ
 (`PatchGroup=rhel10-test`)とパッチグループ(`rhel10-test`)の対象になる。
 タグは `vars.yml` を直して `site.yml` を流し直せば、マネージドノード側も書き換わる。
-Windows側(`patch-test-win`等)も同じ仕組みで、`PatchGroup=win2025-test`になる。
+Windows側(`patch-test-win`)も同じ仕組みで、`PatchGroup=win2025-test`になる。
 
-4. **wsus**(SSH、Windows)
+4. **test-win**(SSH、Windows)
    - SSH鍵の登録、パスワードでのSSHログインの停止、タイムゾーン
    - SSM Agentのインストールと登録(MSIインストーラ、`ssm-agent-windows.yml`)、タグの同期
-   - WSUSロールのインストール・コンテンツディレクトリの初期化・同期対象(Windows Server 2025の
-     Critical/Security)の設定・全コンピュータ自動承認ルールの作成(`wsus.yml`)
-5. **test-win / stg-win / prod-win**(SSH、Windows)
-   - Windows UpdateのサーバーをWSUS(`wsus_workload_ip`)に向ける(`workload-windows.yml`)
-   - SSM Agentのインストールと登録、タグの同期
+   - Windows Updateの取得元はローカルのWSUSを置かず、既定のMicrosoft Updateのまま
+     (実際にどのパッチを入れるかはAWS Patch Managerのベースラインが決める。RHEL側のミラーと違い、
+     Windows業務VMが1台だけなので、コンテンツ取得元を分ける意味が無い)
 
 ## 前提
 
@@ -67,10 +66,10 @@ Windows側(`patch-test-win`等)も同じ仕組みで、`PatchGroup=win2025-test`
 - `libvirt` / `qemu-kvm` / `virt-install` / `qemu-img` / `aws`(AWS CLI v2)/ `ansible-core`
 - `sshpass`(初回だけ、VMにパスワードでSSHするため)
 - CPU が x86-64-v3 に対応していること(RHEL 10 の要件。AVX2 など。playbook で確認する)
-- メモリ: RHEL 4GB × 2(repository / infra)+ 2GB × 3(test/stg/prod)、Windows 4GB × 4
-  (wsus / test-win / stg-win / prod-win) = 30GB
-- ディスク: RHELルート 20GB × 5 + ミラー用データディスク 150GB × 2、Windowsルート 40GB × 4 +
-  WSUSコンテンツ用データディスク 100GB × 1(いずれも使った分だけ増える qcow2)
+- メモリ: RHEL 4GB × 2(repository / infra)+ 2GB × 3(test/stg/prod)、Windows 4GB × 1
+  (test-win) = 18GB
+- ディスク: RHELルート 20GB × 5 + ミラー用データディスク 150GB × 2、Windowsルート 40GB × 1
+  (いずれも使った分だけ増える qcow2)
 - Image Builder で作った RHEL 10.2 のISO(Red Hat への自動登録あり、ユーザー `sho`(wheel))。
   これは `vars.yml` ではなく、[`packer/`](packer/README.md) でゴールデンイメージを
   ビルドする時にだけ使う(ISO自体はPackerの変数で渡す)
@@ -160,16 +159,10 @@ Host patch-stg
   HostName 192.168.151.22
 Host patch-prod
   HostName 192.168.151.23
-Host patch-wsus
-  HostName 192.168.150.12
 Host patch-test-win
   HostName 192.168.151.24
-Host patch-stg-win
-  HostName 192.168.151.25
-Host patch-prod-win
-  HostName 192.168.151.26
 
-Host patch-wsus patch-test-win patch-stg-win patch-prod-win
+Host patch-test-win
   User Administrator
 
 Host patch-*
@@ -233,7 +226,7 @@ QuickSightのTerraform対応は薄いため、コンソールで手動設定す�
 
 業務VM(test/stg/prod、RHEL+Windows)は毎日の日中だけ動かし、夜間は停止して
 電気代・リソースを節約する(`site.yml`の"Configure the scheduled start/stop of
-workload VMs"タスク、`tasks/vm-schedule.yml`)。repository/infra/wsusはミラー同期・SSM中継役
+workload VMs"タスク、`tasks/vm-schedule.yml`)。repository/infraはミラー同期・SSM中継役
 なので対象外とし、常時稼働のままにする。
 
 曜日を問わず毎日動かしているのは、`terraform/environments/patch-mgmt/variables.tf`の
@@ -288,4 +281,3 @@ playbook を使わずに VM を消すと、RHSM のシステムと SSM の `mi-.
 | Windows VMにSSHできない(クローン直後) | firstbootスクリプト(IP設定・コンピュータ名変更)の途中で再起動がかかるタイミングなので、数分待ってから再試行する。`virsh domifaddr <VM名>`でIPが変わっていないか、`virsh console <VM名>`でコンソールから起動状況を確認する |
 | Windows VMへのSSHが`Permission denied (publickey,password,keyboard-interactive)`で弾かれる(IPは合っている) | SSH公開鍵の登録(本来はクローン後に`common-windows.yml`がSSH経由で行う想定)は、ゴールデンイメージ自体に鍵を焼き込んでいないと「鍵が無いので最初のSSH接続自体ができない」鶏と卵になる。`templates/windows-firstboot.ps1.j2`がオフライン注入されたfirstbootスクリプトの中で先に鍵を登録するようにしているので、このエラーが出る場合はゴールデンイメージを作り直した直後など、まだこの修正を含むfirstbootスクリプトで起動していない可能性がある |
 | Windowsクローンへのfirstboot注入(`kvm-install-windows.yml`)が失敗する | `hivex`/`ntfs-3g`/`ntfs-3g-libs`がKVMホストに入っているか確認する。`qemu-nbd --disconnect /dev/nbd0`で前回の接続が残っていないか確認する(`lsof /dev/nbd0`や`qemu-nbd -c`の多重接続エラーで気づける) |
-| WSUSのPowerShellコマンドレットでエラーになる | `UpdateServices`モジュールのAPI(`wsus.yml`)は実機未検証。コマンドレット名・プロパティ名がずれている可能性があるため、WSUS管理コンソール(リモートデスクトップ経由)で該当箇所を手動設定しても進められる |

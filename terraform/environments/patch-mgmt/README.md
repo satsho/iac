@@ -247,7 +247,7 @@ AWS のドキュメントでは更新日(Updated Date)が基準と説明され�
 | `stg-weekly` | 毎週水 02:00 | PatchGroup=rhel10-stg | AUTOMATION | 自動 | test-weekly が成功 |
 | `prod-weekly` | 毎週金 02:00 | PatchGroup=rhel10-prod | AUTOMATION | 手動 | stg-weekly が成功 |
 | `mgmt-daily` | 毎日06:00 | PatchGroup=rhel10-mgmt | AUTOMATION | 手動(prodと同じ方針) | なし(repository/infra、他ステージと独立) |
-| `mgmt-monthly-win` | 第2火曜(Patch Tuesday当日)08:00 | PatchGroup=win2025-mgmt | AUTOMATION | 手動(prodと同じ方針) | なし(patch-wsus、他ステージと独立) |
+| `test-monthly-win` | 第3火曜(Patch Tuesday=第2火曜の1週間後)08:00 | PatchGroup=win2025-test | AUTOMATION | 自動 | なし(Windowsは patch-test-win 1台だけなので段階展開はしない) |
 
 1週間の流れの例(10/20 の週):
 
@@ -334,7 +334,7 @@ Windows VMには `iac-poc-patch-RebootAndScanWindows` を使う(中身は同じ�
 ```bash
 aws ssm start-automation-execution \
   --document-name iac-poc-patch-RebootAndScanWindows \
-  --targets Key=tag:PatchGroup,Values=win2025-prod \
+  --targets Key=tag:PatchGroup,Values=win2025-test \
   --target-parameter-name InstanceId \
   --max-concurrency 1 --max-errors 0
 ```

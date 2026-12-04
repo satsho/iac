@@ -67,11 +67,8 @@ variable "windows_patch_baselines" {
     rejected_patches   = optional(list(string), [])
   }))
   default = {
+    # Windows業務VMはpatch-test-win 1台だけ(WSUSは廃止、Windows Updateから直接取得)
     test = { approve_after_days = 0 }
-    stg  = { approve_after_days = 1 }
-    prod = { approve_after_days = 2 }
-    # WSUSサーバ自身(patch-wsus)用。RHEL側のmgmt(patch_baselines)と同じ考え方
-    mgmt = { approve_after_days = 0 }
   }
 
   validation {
@@ -158,8 +155,8 @@ variable "maintenance_windows" {
       task_type     = "AUTOMATION"
       reboot_option = "RebootIfNeeded"
       gate = {
-        windows       = ["test-weekly"]
-        patch_groups  = ["rhel10-test"]
+        windows      = ["test-weekly"]
+        patch_groups = ["rhel10-test"]
         # 毎日2時間間隔(test 08:00 → stg 10:00)なので、前日以前の古い成功を拾わないよう
         # 当日分だけを見る短い値にする(週次だった頃の48時間のままだと前日の成功で
         # 素通りしてしまう)。
@@ -173,8 +170,8 @@ variable "maintenance_windows" {
       task_type     = "AUTOMATION"
       reboot_option = "NoReboot"
       gate = {
-        windows       = ["stg-weekly"]
-        patch_groups  = ["rhel10-stg"]
+        windows      = ["stg-weekly"]
+        patch_groups = ["rhel10-stg"]
         # stg-weeklyと同じ理由(毎日2時間間隔: stg 10:00 → prod 12:00)で短くする。
         max_age_hours = 6
       }
@@ -190,7 +187,9 @@ variable "maintenance_windows" {
       task_type     = "AUTOMATION"
       reboot_option = "NoReboot"
     }
-    # Windows(Patch Tuesday起点の月次サイクル。RHELの週次とは別系統)
+    # Windows(Patch Tuesday起点の月次サイクル。RHELの週次とは別系統)。
+    # 業務VMはpatch-test-win 1台だけなので、段階展開(test→stg→prod)はせず、
+    # ゲート無しの単一ウィンドウにする。
     test-monthly-win = {
       description = "Windows test: 第3火曜 08:00(Patch Tuesday=第2火曜の1週間後)。承認0日、自動再起動"
       schedule    = "cron(0 8 ? * TUE#3 *)"
@@ -198,39 +197,6 @@ variable "maintenance_windows" {
       # ゲートは無いが、変更カレンダーのチェックのためAUTOMATION(GatedPatchBaseline、gate未設定)を使う
       task_type     = "AUTOMATION"
       reboot_option = "RebootIfNeeded"
-    }
-    stg-monthly-win = {
-      description   = "Windows stg: 第4火曜 08:00(testの1週間後)。承認1日、testの成功が前提、自動再起動"
-      schedule      = "cron(0 8 ? * TUE#4 *)"
-      target_tags   = { PatchGroup = ["win2025-stg"] }
-      task_type     = "AUTOMATION"
-      reboot_option = "RebootIfNeeded"
-      gate = {
-        windows       = ["test-monthly-win"]
-        patch_groups  = ["win2025-test"]
-        max_age_hours = 240 # 月次サイクルなので週次より余裕を持たせる(約10日)
-      }
-    }
-    prod-monthly-win = {
-      description   = "Windows prod: 翌月第1火曜 08:00。承認2日、stgの成功が前提、再起動は手動"
-      schedule      = "cron(0 8 ? * TUE#1 *)"
-      target_tags   = { PatchGroup = ["win2025-prod"] }
-      task_type     = "AUTOMATION"
-      reboot_option = "NoReboot"
-      gate = {
-        windows       = ["stg-monthly-win"]
-        patch_groups  = ["win2025-stg"]
-        max_age_hours = 336 # 月によってstg(第4火曜)から翌月第1火曜までの間隔が変わるため、最長ケース(約14日)に余裕を持たせる
-      }
-    }
-    mgmt-monthly-win = {
-      # patch-wsusはtest-win/stg-win/prod-winの更新元(WSUS)なので、RHEL側のmgmt-dailyと
-      # 同じ考え方でprodに合わせ、再起動は手動判断にする。
-      description   = "Windows mgmt(patch-wsus): 第2火曜 08:00(Patch Tuesday当日)。承認0日、再起動は手動(prodと同じ方針)。他ステージへのゲートは無い(独立)"
-      schedule      = "cron(0 8 ? * TUE#2 *)"
-      target_tags   = { PatchGroup = ["win2025-mgmt"] }
-      task_type     = "AUTOMATION"
-      reboot_option = "NoReboot"
     }
   }
 

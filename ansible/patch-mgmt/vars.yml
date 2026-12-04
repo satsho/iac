@@ -239,4 +239,4 @@ vm_schedule_roles: [workload, workload-windows]
 # systemdのOnCalendar形式。KVMホスト自身のタイムゾーン(JST前提)で評価される。
 # 曜日を指定しない(毎日)ことで、週末もメンテナンスウィンドウを拾えるようにしている。
 vm_schedule_start_calendar: "*-*-* 07:00:00"
-vm_schedule_stop_calendar: "*-*-* 23:00:00"
+vm_schedule_stop_calendar: "*-*-* 14:00:00"

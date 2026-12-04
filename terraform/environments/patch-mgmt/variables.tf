@@ -155,8 +155,8 @@ variable "maintenance_windows" {
       task_type     = "AUTOMATION"
       reboot_option = "RebootIfNeeded"
       gate = {
-        windows       = ["test-weekly"]
-        patch_groups  = ["rhel10-test"]
+        windows      = ["test-weekly"]
+        patch_groups = ["rhel10-test"]
         # 毎日2時間間隔(test 08:00 → stg 10:00)なので、前日以前の古い成功を拾わないよう
         # 当日分だけを見る短い値にする(週次だった頃の48時間のままだと前日の成功で
         # 素通りしてしまう)。
@@ -170,8 +170,8 @@ variable "maintenance_windows" {
       task_type     = "AUTOMATION"
       reboot_option = "NoReboot"
       gate = {
-        windows       = ["stg-weekly"]
-        patch_groups  = ["rhel10-stg"]
+        windows      = ["stg-weekly"]
+        patch_groups = ["rhel10-stg"]
         # stg-weeklyと同じ理由(毎日2時間間隔: stg 10:00 → prod 12:00)で短くする。
         max_age_hours = 6
       }

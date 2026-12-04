@@ -1,7 +1,6 @@
-# 学習ノートの静的HTMLページ。技術教科書(RHEL/Kubernetes/ArgoCD/GitHub/AWS/
-# Terraform/Ansible)として内容を全面的に書き換えた。中身を更新する時は
-# このConfigMap全体を作り直す(nginxがマウントしているファイルなので、
-# ConfigMap更新後はPodの再起動が必要。kubectl rollout restart deployment/notes -n notesでも可)。
+# 技術教科書(RHEL/Kubernetes/ArgoCD/GitHub/AWS/Terraform/Ansible)の静的HTML。
+# このラボの振り返りではなく、各技術そのものを一般的に教える内容にしてある。
+# 更新時はこのConfigMap全体を作り直す。
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -75,7 +74,7 @@ data:
     nav.toc a:hover{background:var(--surface-2); color:var(--fg)}
     nav.toc .chip{
       width:20px; height:20px; border-radius:5px; display:inline-flex; align-items:center; justify-content:center;
-      font-size:0.68rem; font-weight:700; color:#fff; flex:none;
+      font-size:0.66rem; font-weight:700; color:#fff; flex:none;
     }
 
     main{padding:28px 28px 90px; min-width:0}
@@ -87,7 +86,7 @@ data:
     .chapter-head{display:flex; align-items:center; gap:12px; margin:18px 0 18px}
     .chapter-head .chip{
       width:38px; height:38px; border-radius:9px; display:flex; align-items:center; justify-content:center;
-      font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:0.95rem; color:#fff; flex:none;
+      font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:0.92rem; color:#fff; flex:none;
     }
     .chapter-head h2{font-family:'Space Grotesk',sans-serif; font-weight:700; font-size:1.35rem; margin:0}
     .chapter-head p{margin:2px 0 0; color:var(--fg-muted); font-size:0.88rem}
@@ -110,10 +109,7 @@ data:
     th{background:var(--surface-2); font-weight:600}
 
     figure{margin:0 0 26px}
-    figure.diagram{
-      background:var(--surface); border:1px solid var(--border); border-radius:12px;
-      padding:18px 18px 14px;
-    }
+    figure.diagram{background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:18px 18px 14px}
     figure.diagram svg{display:block; width:100%; height:auto; overflow:visible}
     figcaption{margin-top:10px; color:var(--fg-muted); font-size:0.82rem; line-height:1.55}
     figcaption strong{color:var(--fg)}
@@ -122,14 +118,8 @@ data:
     @keyframes flowmove{to{stroke-dashoffset:-13}}
     @media (prefers-reduced-motion: reduce){ .flow{animation:none} }
 
-    .lab-note{
-      margin:0 0 18px; padding:12px 16px; border:1px dashed var(--border-strong);
-      border-radius:8px; background:var(--surface-2); font-size:0.88rem; max-width:68ch;
-    }
-    .lab-note .tag{
-      display:inline-block; font-size:0.68rem; font-weight:700; letter-spacing:0.04em;
-      text-transform:uppercase; color:var(--accent); margin-bottom:4px;
-    }
+    .example{margin:0 0 18px; padding:12px 16px; border:1px dashed var(--border-strong); border-radius:8px; background:var(--surface-2); font-size:0.88rem; max-width:68ch}
+    .example .tag{display:inline-block; font-size:0.68rem; font-weight:700; letter-spacing:0.04em; text-transform:uppercase; color:var(--purple); margin-bottom:4px}
 
     footer{color:var(--fg-muted); font-size:0.78rem; padding:30px 0 10px; border-top:1px solid var(--border); margin-top:30px}
     .back-top{color:var(--fg-muted); text-decoration:none}
@@ -141,7 +131,7 @@ data:
 
     <nav class="toc" aria-label="目次">
       <p class="brand">インフラ技術教科書</p>
-      <p class="meta">このラボで使っている7技術</p>
+      <p class="meta">7つの技術を基礎から</p>
       <ol>
         <li><a href="#overview"><span class="chip" style="background:#64748b">全</span>全体像</a></li>
         <li><a href="#rhel"><span class="chip" style="background:#c0392b">Rh</span>RHEL</a></li>
@@ -157,110 +147,82 @@ data:
     <main>
     <header>
       <h1>インフラ技術教科書</h1>
-      <p class="byline">RHEL / Kubernetes / ArgoCD / GitHub / AWS / Terraform / Ansible — このラボで実際に使っている構成をもとに</p>
+      <p class="byline">RHEL / Kubernetes / ArgoCD / GitHub / AWS / Terraform / Ansible — それぞれが何者で、何をするものかを基礎から</p>
     </header>
 
     <!-- ============================================================ -->
     <section class="chapter" id="overview">
       <div class="chapter-head">
         <span class="chip" style="background:#64748b">全</span>
-        <div><h2>全体像: 7つの技術がどう繋がっているか</h2><p>このラボは2つの経路が並行して動いている。それぞれ覚える前に、まず地図を見る。</p></div>
+        <div><h2>全体像: 4つの役割</h2><p>7つの技術は、だいたい4つの役割のどれかに分類できる</p></div>
       </div>
 
+      <div class="table-wrap">
+      <table>
+        <tr><th>役割</th><th>やること</th><th>該当する技術</th></tr>
+        <tr><td>OS・実行基盤</td><td>実際にプログラムが動く場所そのもの</td><td>RHEL、Kubernetes</td></tr>
+        <tr><td>クラウド基盤</td><td>サーバーやネットワークをサービスとして提供</td><td>AWS</td></tr>
+        <tr><td>「あるべき姿」を書く</td><td>設定やインフラを宣言的なコードにする</td><td>Terraform(クラウド向け)、Ansible(サーバー向け)、Kubernetesマニフェスト</td></tr>
+        <tr><td>「あるべき姿」を反映する仕組み</td><td>コードを実環境に適用する・適用し続ける</td><td>GitHub Actions(CI/CD)、ArgoCD(GitOps)、Ansible自体、Terraform自体</td></tr>
+      </table>
+      </div>
+
+      <p>これらを組み合わせると、よくある現代的なインフラ運用は次の2つの流れに整理できる。</p>
+
       <figure class="diagram">
-        <svg viewBox="0 0 1040 790" role="img" aria-label="GitHubのPRをマージするとGitHub Actionsが手動トリガーでTerraformを実行しAWSを変更する経路と、ArgoCDがGitHubをポーリングしてk3sクラスタに同期する経路、さらにAnsibleが手元の端末からSSHでKVM VM群を設定する経路、AWSのSSMがHybrid Activation経由でVM群をPatch Manager対象にする関係を示す全体図">
+        <svg viewBox="0 0 980 420" role="img" aria-label="Gitリポジトリを起点に、CI/CDパイプラインがTerraformを実行してクラウドを変更する経路と、GitOpsコントローラがKubernetesクラスタに変更を同期する経路、そして構成管理ツールがSSH経由でサーバー群を直接設定する経路という3つの代表的な経路を示す図">
           <defs>
             <marker id="ov-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
               <path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/>
             </marker>
           </defs>
 
-          <!-- GitHub -->
-          <rect x="380" y="20" width="280" height="64" rx="10" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.5"/>
-          <text x="520" y="46" text-anchor="middle" font-size="13" font-weight="700" fill="var(--fg)">GitHub: satsho/iac</text>
-          <text x="520" y="63" text-anchor="middle" font-size="10.5" fill="var(--fg-muted)">PRベースの変更。唯一の正本</text>
+          <rect x="390" y="20" width="200" height="60" rx="10" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.5"/>
+          <text x="490" y="46" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--fg)">Gitリポジトリ</text>
+          <text x="490" y="62" text-anchor="middle" font-size="10" fill="var(--fg-muted)">唯一の正本(source of truth)</text>
 
-          <!-- left branch to Actions -->
-          <path class="flow" d="M430,84 C380,110 300,110 240,136" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
-          <text x="300" y="104" text-anchor="middle" font-size="10" fill="var(--fg-muted)">merge後、手動workflow_dispatch</text>
+          <path class="flow" d="M430,80 C380,110 300,110 240,140" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
+          <text x="300" y="104" text-anchor="middle" font-size="10" fill="var(--fg-muted)">CI/CD(push/マージを検知)</text>
 
-          <!-- right branch to ArgoCD -->
-          <path class="flow" d="M610,84 C700,112 760,112 790,150" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--purple)"/>
-          <text x="745" y="104" text-anchor="middle" font-size="10" fill="var(--fg-muted)">3分毎にpoll(またはhard refresh)</text>
+          <path class="flow" d="M550,80 C620,112 690,112 730,150" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--purple)"/>
+          <text x="690" y="104" text-anchor="middle" font-size="10" fill="var(--fg-muted)">GitOps(定期的にpoll)</text>
 
-          <!-- Actions box -->
-          <rect x="120" y="136" width="240" height="50" rx="8" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="240" y="166" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">GitHub Actions</text>
+          <rect x="110" y="140" width="240" height="50" rx="8" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="230" y="170" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">CI/CDパイプライン</text>
 
-          <path class="flow" d="M240,186 L240,216" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
+          <path class="flow" d="M230,190 L230,222" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
 
-          <!-- Terraform box -->
-          <rect x="120" y="216" width="240" height="50" rx="8" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="240" y="246" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">Terraform apply</text>
+          <rect x="110" y="222" width="240" height="50" rx="8" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="230" y="252" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">IaCツール(Terraform)</text>
 
-          <path class="flow" d="M240,266 L240,298" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
+          <path class="flow" d="M230,272 L230,304" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--accent)"/>
 
-          <!-- AWS box -->
-          <rect x="40" y="298" width="400" height="200" rx="12" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
-          <text x="60" y="322" font-size="12.5" font-weight="700" fill="var(--fg)">AWS</text>
-          <rect x="64" y="336" width="352" height="40" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="240" y="361" text-anchor="middle" font-size="11" fill="var(--fg)">Systems Manager Patch Manager</text>
-          <rect x="64" y="384" width="166" height="40" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="147" y="409" text-anchor="middle" font-size="11" fill="var(--fg)">IAM / Route53</text>
-          <rect x="250" y="384" width="166" height="40" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="333" y="409" text-anchor="middle" font-size="11" fill="var(--fg)">S3 + Athena/Glue</text>
-          <rect x="64" y="432" width="352" height="40" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="240" y="457" text-anchor="middle" font-size="11" fill="var(--fg)">SSM Hybrid Activation</text>
+          <rect x="60" y="304" width="340" height="80" rx="12" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
+          <text x="80" y="328" font-size="12.5" font-weight="700" fill="var(--fg)">クラウド基盤(AWS等)</text>
+          <text x="80" y="348" font-size="10" fill="var(--fg-muted)">サーバー・ネットワーク・IAM等の</text>
+          <text x="80" y="364" font-size="10" fill="var(--fg-muted)">マネージドサービスが実際に作られる</text>
 
-          <!-- rancher outer box -->
-          <rect x="570" y="128" width="420" height="500" rx="14" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
-          <text x="592" y="152" font-size="12.5" font-weight="700" fill="var(--fg)">家のサーバ: rancher(1台の物理マシン)</text>
+          <rect x="600" y="150" width="340" height="90" rx="12" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
+          <text x="620" y="174" font-size="12.5" font-weight="700" fill="var(--fg)">GitOpsコントローラ(ArgoCD)</text>
+          <text x="620" y="194" font-size="10" fill="var(--fg-muted)">gitの内容とクラスタの実態を比較し</text>
+          <text x="620" y="210" font-size="10" fill="var(--fg-muted)">差分があれば自動で合わせ続ける</text>
 
-          <!-- k3s subgroup -->
-          <rect x="596" y="166" width="368" height="190" rx="10" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2" stroke-dasharray="5 4"/>
-          <text x="612" y="186" font-size="11" font-weight="700" fill="var(--fg-muted)">k3sクラスタ</text>
-          <rect x="616" y="198" width="150" height="52" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <text x="691" y="219" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">ArgoCD</text>
-          <text x="691" y="235" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">(クラスタ内のPod)</text>
+          <path class="flow" d="M770,240 L770,272" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--purple)"/>
 
-          <path class="flow" d="M766,224 L826,224" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ov-arrow)" color="var(--purple)"/>
-          <text x="796" y="213" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">sync</text>
+          <rect x="600" y="272" width="340" height="60" rx="10" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
+          <text x="770" y="298" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">Kubernetesクラスタ</text>
+          <text x="770" y="314" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">コンテナが実際に動く場所</text>
 
-          <rect x="826" y="198" width="118" height="52" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <text x="885" y="219" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">各種Pod</text>
-          <text x="885" y="234" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Traefik/Keycloak等</text>
+          <rect x="60" y="420" width="0" height="0"/>
+          <rect x="420" y="330" width="260" height="70" rx="10" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.4"/>
+          <text x="550" y="356" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">構成管理ツール(Ansible)</text>
+          <text x="550" y="374" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">GitOps/CI-CDとは別に</text>
+          <text x="550" y="388" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">人が実行してSSHで直接設定する</text>
 
-          <rect x="616" y="270" width="328" height="68" rx="7" fill="var(--surface)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="780" y="292" text-anchor="middle" font-size="10.5" fill="var(--fg)">このnotesページ自体もここで動いている</text>
-          <text x="780" y="308" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">(manifests/notes/ → ArgoCD → Pod)</text>
-          <text x="780" y="324" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">今あなたが見ているこのページ</text>
-
-          <!-- libvirt subgroup -->
-          <rect x="596" y="380" width="368" height="220" rx="10" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2" stroke-dasharray="5 4"/>
-          <text x="612" y="400" font-size="11" font-weight="700" fill="var(--fg-muted)">libvirt(KVM)VM群</text>
-          <rect x="616" y="414" width="160" height="56" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <text x="696" y="437" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">RHEL ×5</text>
-          <text x="696" y="453" text-anchor="middle" font-size="9" fill="var(--fg-muted)">repository/infra/test/stg/prod</text>
-          <rect x="800" y="414" width="160" height="56" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <text x="880" y="437" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">Windows ×4</text>
-          <text x="880" y="453" text-anchor="middle" font-size="9" fill="var(--fg-muted)">wsus/test/stg/prod</text>
-          <text x="780" y="500" text-anchor="middle" font-size="10" fill="var(--fg-muted)">golden image → clone → firstboot注入</text>
-          <text x="780" y="518" text-anchor="middle" font-size="10" fill="var(--fg-muted)">(詳しくはRHEL章・運用の節を参照)</text>
-
-          <!-- SSM dotted correlation -->
-          <path d="M440,460 C500,460 540,520 596,520" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#ov-arrow)" color="var(--warn)"/>
-          <path d="M596,540 C540,540 500,480 440,480" fill="none" stroke="var(--warn)" stroke-width="1.6" stroke-dasharray="3 4" marker-end="url(#ov-arrow)" color="var(--warn)"/>
-          <text x="500" y="555" text-anchor="middle" font-size="9.5" fill="var(--warn)">SSM Hybrid Activation(登録) / Patch Manager(パッチ適用)</text>
-
-          <!-- Ansible box -->
-          <rect x="40" y="630" width="920" height="60" rx="10" fill="var(--surface-3)" stroke="var(--border-strong)" stroke-width="1.5"/>
-          <text x="500" y="655" text-anchor="middle" font-size="12" font-weight="700" fill="var(--fg)">Ansible(手元の端末から手動で ansible-playbook 実行)</text>
-          <text x="500" y="674" text-anchor="middle" font-size="10" fill="var(--fg-muted)">SSH経由でVM作成・固定IP注入・設定変更を行う(エージェント不要)</text>
-
-          <path class="flow" d="M560,630 L720,420" fill="none" stroke="var(--fg-muted)" stroke-width="1.8" marker-end="url(#ov-arrow)"/>
-          <text x="700" y="500" font-size="9.5" fill="var(--fg-muted)" transform="rotate(-50 700 500)">SSH</text>
+          <path class="flow" d="M490,80 C440,250 420,340 420,355" fill="none" stroke="var(--fg-muted)" stroke-width="1.6" marker-end="url(#ov-arrow)"/>
+          <text x="400" y="230" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)" transform="rotate(78 400 230)">playbookもgitで管理</text>
         </svg>
-        <figcaption><strong>GitOps経路</strong>(紫: ArgoCDがGitHubをpollしてk3sに反映)と<strong>CI/CD経路</strong>(緑: GitHub Actionsが手動トリガーでTerraformをAWSに適用)は別物。<strong>Ansible</strong>はどちらにも属さず、手元から直接SSHでVMを操作する第3の経路。<strong>rancher</strong>という1台の物理マシンが、KVMホスト(VM群)とk3sノード(コンテナ群)を兼任している点が、このラボ最大の特徴。</figcaption>
+        <figcaption><strong>CI/CD(緑)</strong>はイベント駆動(pushやPRマージ)で一回だけ実行される。<strong>GitOps(紫)</strong>はコントローラが自発的に定期巡回し続ける点が違う。<strong>Ansible(灰色)</strong>はどちらでもなく、人がコマンドを打った瞬間にだけ動く。この3つの違いを理解すると、各ツールの役割が整理しやすい。</figcaption>
       </figure>
     </section>
 
@@ -268,78 +230,81 @@ data:
     <section class="chapter" id="rhel">
       <div class="chapter-head">
         <span class="chip" style="background:#c0392b">Rh</span>
-        <div><h2>RHEL</h2><p>Red Hat Enterprise Linux — パッケージ管理とパッチ配布の経路</p></div>
+        <div><h2>RHEL</h2><p>Red Hat Enterprise Linux — 企業向けLinuxディストリビューション</p></div>
       </div>
 
-      <h3>基本: dnf とパッケージの単位</h3>
-      <p>RHELはパッケージを<code>.rpm</code>単位で管理し、<code>dnf</code>(旧<code>yum</code>)がその依存関係解決・インストール・更新を行う。パッケージの出どころは「リポジトリ」(<code>/etc/yum.repos.d/*.repo</code>に書かれたURL)で、どのリポジトリを見るかによって同じ<code>dnf update</code>でも結果が変わる。</p>
+      <p>RHELは、Red Hat社が商用サポート付きで提供するLinuxディストリビューション。無料のCentOS/Fedoraと技術的には近い血統だが、「同じメジャーバージョンの間はAPI/ABIを変えない」という長期安定性の約束と、サブスクリプション経由の公式サポート・セキュリティパッチ提供が最大の価値。</p>
 
-      <h3>このラボでのパッチ配布の経路</h3>
+      <h3>パッケージ管理: rpmとdnf</h3>
+      <p>ソフトウェアは<code>.rpm</code>という単位でパッケージ化されている。<code>dnf</code>(以前は<code>yum</code>)はその依存関係を解決してインストール・更新・削除を行うコマンド。パッケージの取得元は「リポジトリ」で、<code>/etc/yum.repos.d/*.repo</code>に書かれたURLのリストがそれにあたる。</p>
+
       <figure class="diagram">
-        <svg viewBox="0 0 920 220" role="img" aria-label="Red Hat CDNからpatch-repositoryへ毎日reposyncし、patch-infraへrsyncし、各VMがdnfでそこから更新を取得し、AWS SSM Patch Managerが実行とコンプライアンス確認を担うパッチ配布の経路図">
+        <svg viewBox="0 0 860 190" role="img" aria-label="リポジトリに登録されたパッケージのメタデータをdnfが読み込み、依存関係を解決してパッケージをダウンロードし、ローカルのrpmデータベースに記録しながらインストールする流れの図">
           <defs><marker id="rh-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
-          <rect x="20" y="70" width="150" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="95" y="96" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">Red Hat CDN</text>
-          <text x="95" y="112" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">公式リポジトリ</text>
+          <rect x="20" y="60" width="160" height="70" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+          <text x="100" y="88" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">リポジトリ</text>
+          <text x="100" y="104" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">パッケージ+メタデータ</text>
+          <text x="100" y="118" text-anchor="middle" font-size="9" fill="var(--fg-muted)">(HTTP/HTTPSで配信)</text>
 
-          <path class="flow" d="M170,100 L230,100" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
-          <text x="200" y="88" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">reposync</text>
-          <text x="200" y="124" text-anchor="middle" font-size="9" fill="var(--fg-muted)">毎日00:00</text>
+          <path class="flow" d="M180,95 L240,95" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
+          <text x="210" y="83" text-anchor="middle" font-size="9" fill="var(--fg-muted)">dnf install</text>
 
-          <rect x="230" y="60" width="170" height="80" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="315" y="88" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">patch-repository</text>
-          <text x="315" y="104" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">ローカルミラー</text>
-          <text x="315" y="120" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">(データディスク150GB)</text>
+          <rect x="240" y="55" width="180" height="80" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
+          <text x="330" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">dnf</text>
+          <text x="330" y="96" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">依存関係を解決</text>
+          <text x="330" y="112" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">トランザクションとして一括適用</text>
 
-          <path class="flow" d="M400,100 L460,100" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
-          <text x="430" y="88" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">rsync</text>
+          <path class="flow" d="M420,95 L480,95" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
 
-          <rect x="460" y="60" width="150" height="80" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="535" y="92" text-anchor="middle" font-size="11.5" font-weight="700" fill="var(--fg)">patch-infra</text>
-          <text x="535" y="108" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">ワークロード網向け</text>
+          <rect x="480" y="55" width="180" height="80" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
+          <text x="570" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">rpmデータベース</text>
+          <text x="570" y="96" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">インストール済み一覧</text>
+          <text x="570" y="112" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">バージョン・ファイル一覧を記録</text>
 
-          <path class="flow" d="M610,100 L670,100" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
-          <text x="640" y="88" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">dnf</text>
-
-          <rect x="670" y="40" width="220" height="140" rx="10" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.2"/>
-          <text x="780" y="62" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">test → stg → prod</text>
-          <rect x="690" y="76" width="180" height="32" rx="6" fill="var(--surface)" stroke="var(--border-strong)"/>
-          <text x="780" y="97" text-anchor="middle" font-size="10" fill="var(--fg)">test(承認0日)</text>
-          <rect x="690" y="114" width="180" height="32" rx="6" fill="var(--surface)" stroke="var(--border-strong)"/>
-          <text x="780" y="135" text-anchor="middle" font-size="10" fill="var(--fg)">stg(承認1日・ゲート)</text>
-          <rect x="690" y="152" width="180" height="24" rx="6" fill="var(--surface)" stroke="var(--border-strong)"/>
-          <text x="780" y="168" text-anchor="middle" font-size="9.5" fill="var(--fg)">prod(承認2日・ゲート)</text>
-
-          <path d="M780,180 C780,200 400,200 315,165" fill="none" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="3 4" marker-end="url(#rh-arrow)" color="var(--warn)"/>
-          <text x="550" y="206" text-anchor="middle" font-size="9.5" fill="var(--warn)">AWS SSM Patch Managerが実行とコンプライアンス判定を担う(AWS章参照)</text>
+          <path class="flow" d="M660,95 L720,95" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#rh-arrow)" color="var(--accent)"/>
+          <rect x="720" y="65" width="120" height="60" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
+          <text x="780" y="99" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">実際のファイル</text>
         </svg>
-        <figcaption>実体のパッケージは<strong>reposync→rsync→dnf</strong>という3段のコピーで流れる。「いつ・何を承認するか」「いつ実行するか」はAWS側(Patch Manager)が握っていて、RHEL自体は言われた通りに<code>dnf update</code>するだけ。</figcaption>
+        <figcaption>企業ではインターネット上の公式リポジトリに直接繋がず、社内にミラー(反復配信用のコピー)を置いて、そこを経由させるのが一般的。アップデートの可否を一箇所で統制できる。</figcaption>
       </figure>
 
-      <h3>分類(classification)と重要度(severity)</h3>
+      <h3>パッチの「分類」と「重要度」</h3>
+      <p>各パッチ(アドバイザリ)には属性が付いている。パッチ管理ツール(後述のAWS章参照)は、これをもとに「何を自動承認するか」を絞り込む。</p>
       <div class="table-wrap">
       <table>
-        <tr><th>軸</th><th>値の例</th><th>このラボでの設定</th></tr>
-        <tr><td>分類</td><td>Security / Bugfix / Enhancement</td><td><code>Security</code>のみ</td></tr>
-        <tr><td>重要度</td><td>Critical / Important / Moderate / Low</td><td>全部</td></tr>
+        <tr><th>軸</th><th>値の例</th><th>意味</th></tr>
+        <tr><td>分類(classification)</td><td>Security / Bugfix / Enhancement</td><td>何のための修正か</td></tr>
+        <tr><td>重要度(severity)</td><td>Critical / Important / Moderate / Low</td><td>放置した場合のリスクの大きさ</td></tr>
       </table>
       </div>
 
-      <div class="lab-note"><span class="tag">実際に使ったコマンド</span>
-        <code>journalctl --list-boots</code>(再起動履歴)、<code>dnf history list</code>(パッケージ更新履歴)、<code>systemctl list-timers</code>(reposyncの実行履歴)で、実際にパッチが当たっているかを確認した。
+      <h3>systemd: サービスの起動・管理</h3>
+      <p>RHELのプロセス1番(init)は<code>systemd</code>。サービスは<code>.service</code>ユニットファイルで定義し、定期実行は<code>.timer</code>ユニットで表現する(cronの代替)。</p>
+      <div class="table-wrap">
+      <table>
+        <tr><th>書き方(OnCalendar)</th><th>意味</th></tr>
+        <tr><td><code>Mon..Fri 07:00:00</code></td><td>平日のみ7時</td></tr>
+        <tr><td><code>*-*-* 07:00:00</code></td><td>毎日7時(曜日の制約なし)</td></tr>
+      </table>
       </div>
+      <p>systemdが管理する全サービスの標準出力・エラー出力は自動的に<code>journalctl</code>に記録される。cronの自前ジョブと違い、別途ログ設定をしなくても実行履歴が残るのが利点。ただし既定では揮発性ストレージのみの構成もあり、その場合は再起動すると過去の記録が消える(<code>/var/log/journal</code>を作ることで永続化できる)。</p>
+
+      <h3>SELinux</h3>
+      <p>RHELに標準で組み込まれている強制アクセス制御(MAC)の仕組み。通常のUNIXパーミッションに加えて、「このプロセスはこの種類のファイルにしかアクセスできない」という追加のルールをカーネルレベルで強制する。原因不明の「Permission denied」に遭遇したら、まず<code>ausearch -m avc</code>でSELinuxが止めていないか確認するのが定石。</p>
     </section>
 
     <!-- ============================================================ -->
     <section class="chapter" id="k8s">
       <div class="chapter-head">
         <span class="chip" style="background:#326ce5">K8s</span>
-        <div><h2>Kubernetes</h2><p>コンテナを宣言的に動かし続ける基盤。このラボではk3s(軽量版)を使用</p></div>
+        <div><h2>Kubernetes</h2><p>コンテナを宣言的に動かし続けるオーケストレーション基盤</p></div>
       </div>
+
+      <p>Kubernetesの仕事を一言で言うと、「これだけのレプリカを、この設定で、常に動かし続けてほしい」という<strong>宣言</strong>を受け取り、実際にそうなるよう監視・修復し続けること。手順(どうやって)ではなく状態(どうあるべきか)を書くのが宣言的(declarative)という考え方。</p>
 
       <h3>コントロールプレーンとノード</h3>
       <figure class="diagram">
-        <svg viewBox="0 0 900 260" role="img" aria-label="kubectlがKubernetes APIサーバに要求を送り、APIサーバがetcdに状態を保存し、スケジューラとコントローラマネージャがそれを見て動き、ノード上のkubeletが実際にコンテナを起動する、コントロールプレーンとノードの関係を示す図">
+        <svg viewBox="0 0 900 260" role="img" aria-label="kubectlがKubernetes APIサーバに要求を送り、APIサーバがetcdに状態を保存し、スケジューラとコントローラマネージャがそれを見て動き、各ノード上のkubeletが実際にコンテナを起動する、コントロールプレーンとノードの関係を示す図">
           <defs><marker id="k8-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <text x="20" y="24" font-size="11" font-weight="700" fill="var(--fg-muted)">kubectl</text>
           <path class="flow" d="M75,20 L140,20" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#k8-arrow)" color="var(--accent)"/>
@@ -351,18 +316,18 @@ data:
           <text x="240" y="96" text-anchor="middle" font-size="9" fill="var(--fg-muted)">全ての窓口</text>
           <rect x="344" y="56" width="140" height="56" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="414" y="80" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">etcd</text>
-          <text x="414" y="96" text-anchor="middle" font-size="9" fill="var(--fg-muted)">状態の保存先</text>
+          <text x="414" y="96" text-anchor="middle" font-size="9" fill="var(--fg-muted)">状態の保存先(DB)</text>
           <rect x="508" y="56" width="120" height="56" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="568" y="78" text-anchor="middle" font-size="10" font-weight="700" fill="var(--fg)">Scheduler</text>
-          <text x="568" y="94" text-anchor="middle" font-size="9" fill="var(--fg-muted)">配置先を決定</text>
+          <text x="568" y="94" text-anchor="middle" font-size="9" fill="var(--fg-muted)">配置先ノードを決定</text>
           <rect x="640" y="56" width="104" height="56" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="692" y="78" text-anchor="middle" font-size="9.5" font-weight="700" fill="var(--fg)">Controller</text>
-          <text x="692" y="94" text-anchor="middle" font-size="9" fill="var(--fg-muted)">差分を解消</text>
+          <text x="692" y="94" text-anchor="middle" font-size="9" fill="var(--fg-muted)">差分を解消し続ける</text>
 
           <path class="flow" d="M450,160 L450,186" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#k8-arrow)" color="var(--accent)"/>
 
           <rect x="140" y="186" width="620" height="60" rx="12" fill="none" stroke="var(--border-strong)" stroke-width="1.6"/>
-          <text x="160" y="206" font-size="11.5" font-weight="700" fill="var(--fg)">ノード(rancher)</text>
+          <text x="160" y="206" font-size="11.5" font-weight="700" fill="var(--fg)">ワーカーノード(複数台)</text>
           <rect x="310" y="214" width="110" height="24" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="365" y="230" text-anchor="middle" font-size="9.5" fill="var(--fg)">kubelet</text>
           <rect x="430" y="214" width="110" height="24" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
@@ -370,12 +335,22 @@ data:
           <rect x="550" y="214" width="190" height="24" rx="6" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="645" y="230" text-anchor="middle" font-size="9.5" fill="var(--fg)">コンテナランタイム→Pod</text>
         </svg>
-        <figcaption><code>kubectl</code>は常にAPI Serverとしか話さない(ノードに直接SSHしない)。「あるべき状態」は<strong>etcd</strong>に保存され、Controllerが実際の状態との差分を常に監視して埋め続ける — これはArgoCDのGitOpsループと同じ発想。</figcaption>
+        <figcaption><code>kubectl</code>は常にAPI Serverとしか話さず、ノードに直接SSHしない。「あるべき状態」は<strong>etcd</strong>に保存され、Controllerが実際の状態との差分を常に監視して埋め続ける。</figcaption>
       </figure>
 
-      <h3>Service は「固定の宛先」、Pod は「使い捨て」</h3>
-      <p>Podは再起動のたびにIPが変わる使い捨ての存在。<strong>Service</strong>は、ラベル(<code>selector</code>)が一致するPod群への固定の宛先(ClusterIP)を提供する「電話交換台」のようなもの。</p>
+      <h3>基本オブジェクトの関係</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>オブジェクト</th><th>役割</th></tr>
+        <tr><td>Pod</td><td>最小の実行単位。1つ以上のコンテナの集まり。使い捨てで、再作成されるとIPが変わる</td></tr>
+        <tr><td>Deployment</td><td>「このPodを何台、このイメージで」という宣言。ReplicaSetを介してPodの数を保つ</td></tr>
+        <tr><td>Service</td><td>ラベルが一致するPod群への固定の宛先(ClusterIP)を提供する</td></tr>
+        <tr><td>ConfigMap / Secret</td><td>設定値や機密情報をPodの外に出して注入する</td></tr>
+        <tr><td>Namespace</td><td>リソースを論理的に区切る名前空間(マルチテナントの基本単位)</td></tr>
+      </table>
+      </div>
 
+      <h3>Service は「固定の宛先」、Pod は「使い捨て」</h3>
       <figure class="diagram">
         <svg viewBox="0 0 760 240" role="img" aria-label="クライアントがServiceの固定IPにアクセスし、ServiceがlabelセレクタでマッチするPodのどれか一つに自動的に振り分ける、ServiceとPodの関係を示す図">
           <defs><marker id="svc-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
@@ -394,38 +369,39 @@ data:
           <path d="M370,132 L430,182" fill="none" stroke="var(--border)" stroke-width="1.6" stroke-dasharray="3 3"/>
 
           <rect x="430" y="26" width="150" height="48" rx="7" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.3"/>
-          <text x="505" y="46" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">Pod (app=x)</text>
+          <text x="505" y="46" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">Pod(app=x)</text>
           <text x="505" y="62" text-anchor="middle" font-size="9" fill="var(--accent)">選ばれた</text>
           <rect x="430" y="92" width="150" height="48" rx="7" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.3" opacity="0.6"/>
-          <text x="505" y="112" text-anchor="middle" font-size="10.5" fill="var(--fg-muted)">Pod (app=x)</text>
+          <text x="505" y="112" text-anchor="middle" font-size="10.5" fill="var(--fg-muted)">Pod(app=x)</text>
           <rect x="430" y="158" width="150" height="48" rx="7" fill="var(--surface-2)" stroke="var(--border)" stroke-width="1.3" opacity="0.6"/>
-          <text x="505" y="178" text-anchor="middle" font-size="10.5" fill="var(--fg-muted)">Pod (app=x)</text>
+          <text x="505" y="178" text-anchor="middle" font-size="10.5" fill="var(--fg-muted)">Pod(app=x)</text>
 
           <text x="650" y="40" font-size="9.5" fill="var(--fg-muted)">同じラベルの</text>
           <text x="650" y="54" font-size="9.5" fill="var(--fg-muted)">Podが複数あれば</text>
           <text x="650" y="68" font-size="9.5" fill="var(--fg-muted)">ロードバランス</text>
         </svg>
-        <figcaption>このラボの<code>keycloak</code>/<code>notes</code>等のServiceは全て<code>selector: app=&lt;名前&gt;</code>という形。Podがクラッシュして再作成されIPが変わっても、Serviceの宛先は変わらない。</figcaption>
+        <figcaption>PodがクラッシュしてIPが変わっても、Serviceの宛先(ClusterIP)は変わらない。これがKubernetesで「サービス名でアクセスする」が成立する理由。</figcaption>
       </figure>
 
-      <div class="lab-note"><span class="tag">このラボでの実例</span>
-        外部公開は<strong>Gateway API</strong>(Traefik)経由。Client → Traefik Pod(TLS終端)→ HTTPRoute照合 → Service → Pod、という流れで、詳しくは<code>https://claude.ai/artifact/Uuqvx4sB5iT7xL2igZemng</code>の図(Keycloakの経路)と同じ構造がこの<code>notes</code>ページにも使われている。
-      </div>
+      <h3>外部公開: Ingress / Gateway API</h3>
+      <p>Service(ClusterIP)はクラスタの中からしか届かない。外部のインターネットからHTTP/HTTPSで到達させるには、クラスタの入口にリバースプロキシを置く。古い方式がIngress、新しい標準がGateway API。いずれも「どのホスト名をどのServiceに振り分けるか」をルールとして宣言し、実際の処理はTraefik/NGINX等のコントローラが担う。</p>
     </section>
 
     <!-- ============================================================ -->
     <section class="chapter" id="argocd">
       <div class="chapter-head">
         <span class="chip" style="background:#ef7b4d">Ar</span>
-        <div><h2>ArgoCD</h2><p>GitOps: 「gitに書いてある状態」を「クラスタの実際の状態」に常に一致させ続ける</p></div>
+        <div><h2>ArgoCD</h2><p>GitOps: 「gitに書いてある状態」を「クラスタの実際の状態」に常に一致させ続けるツール</p></div>
       </div>
+
+      <p>GitOpsという考え方には4つの原則がある: (1)システムの望ましい状態は宣言的に記述する、(2)その記述はgitでバージョン管理する、(3)クラスタ側から自動的に取り込まれる(push型ではなくpull型)、(4)常に継続的に照合・修復される。ArgoCDはこの考え方をKubernetesに実装したツール。</p>
 
       <h3>同期ループ</h3>
       <figure class="diagram">
-        <svg viewBox="0 0 880 200" role="img" aria-label="argocd-repo-serverがGitHubをpollしてマニフェストをレンダリングし、argocd-application-controllerがそれとクラスタの実際の状態を比較し、差分があれば自動で適用する同期ループの図">
+        <svg viewBox="0 0 880 200" role="img" aria-label="repo-serverがgitリポジトリをpollしてマニフェストをレンダリングし、application-controllerがそれとクラスタの実際の状態を比較し、差分があれば自動で適用する同期ループの図">
           <defs><marker id="ac-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="20" y="70" width="140" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="90" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">GitHub</text>
+          <text x="90" y="96" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">gitリポジトリ</text>
           <text x="90" y="112" text-anchor="middle" font-size="9" fill="var(--fg-muted)">望ましい状態</text>
 
           <path class="flow" d="M160,100 L230,100" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ac-arrow)" color="var(--purple)"/>
@@ -433,8 +409,8 @@ data:
 
           <rect x="230" y="60" width="190" height="80" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
           <text x="325" y="86" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">repo-server</text>
-          <text x="325" y="102" text-anchor="middle" font-size="9" fill="var(--fg-muted)">YAMLをレンダリング</text>
-          <text x="325" y="118" text-anchor="middle" font-size="9" fill="var(--fg-muted)">(唯一GitHubと話すPod)</text>
+          <text x="325" y="102" text-anchor="middle" font-size="9" fill="var(--fg-muted)">YAML/Helm/Kustomizeを</text>
+          <text x="325" y="118" text-anchor="middle" font-size="9" fill="var(--fg-muted)">実際のマニフェストにレンダリング</text>
 
           <path class="flow" d="M420,100 L480,100" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#ac-arrow)" color="var(--purple)"/>
 
@@ -451,44 +427,72 @@ data:
           <text x="810" y="112" text-anchor="middle" font-size="9" fill="var(--fg-muted)">実際の状態</text>
 
           <path d="M810,70 C810,20 90,20 90,68" fill="none" stroke="var(--fg-muted)" stroke-width="1.3" stroke-dasharray="3 4" marker-end="url(#ac-arrow)"/>
-          <text x="450" y="24" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">このループを3分おき(またはrefresh時)に繰り返す</text>
+          <text x="450" y="24" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">このループを一定間隔(数分おき)で繰り返す</text>
         </svg>
-        <figcaption>GitHubと直接通信するのは<strong>repo-server</strong>だけ。<code>kubectl get application</code>はKubernetes APIを見ているだけで、GitHubともrepo-serverとも通信しない(ArgoCDの<code>Application</code>はただのCRD)。</figcaption>
+        <figcaption>gitと直接通信するのは<strong>repo-server</strong>だけ。<code>Application</code>はただのKubernetes CRD(カスタムリソース)なので、<code>kubectl get application</code>はgitともrepo-serverとも通信せず、Kubernetes APIが持つ値を返すだけ。</figcaption>
       </figure>
 
-      <h3>App-of-Apps: 2階層構造</h3>
+      <h3>sync policyの3つのフラグ</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>フラグ</th><th>意味</th></tr>
+        <tr><td><code>automated</code></td><td>差分を検知したら、人の操作なしで自動的に適用する</td></tr>
+        <tr><td><code>selfHeal</code></td><td>誰かがクラスタを直接手で書き換えても、次の照合でgitの状態に巻き戻す</td></tr>
+        <tr><td><code>prune</code></td><td>gitからリソース定義が削除されたら、クラスタ側のリソースも削除する</td></tr>
+      </table>
+      </div>
+
+      <h3>App-of-Apps: 階層化</h3>
+      <p>管理するアプリが増えると、1つずつ<code>Application</code>を手で作るのは手間になる。そこで「特定のディレクトリ全体を監視するApplication」(通称<em>root app</em>)を1つ作り、そのディレクトリに子Applicationの定義ファイルを置いていくと、root appがそれを検知して子Applicationを自動的に作ってくれる。</p>
+
       <figure class="diagram">
-        <svg viewBox="0 0 700 160" role="img" aria-label="root-appがlocalargo/apps配下のディレクトリ全体を監視し、新しいApplication定義ファイルを検知して各アプリ用のApplicationを作り、それぞれが自分のmanifestsディレクトリを監視して実際のリソースを作る2階層構造の図">
+        <svg viewBox="0 0 700 160" role="img" aria-label="親となるApplicationがappsディレクトリ全体を監視し、新しいApplication定義ファイルを検知して個別のApplicationを作り、それぞれが自分のマニフェストディレクトリを監視して実際のリソースを作る2階層構造の図">
           <defs><marker id="aa-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="20" y="56" width="160" height="50" rx="8" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="100" y="78" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">root-app</text>
-          <text x="100" y="94" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">localargo/apps/ 全体を監視</text>
+          <text x="100" y="78" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">root app</text>
+          <text x="100" y="94" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">apps/ディレクトリ全体を監視</text>
 
           <path class="flow" d="M180,70 L230,70" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#aa-arrow)" color="var(--purple)"/>
           <path class="flow" d="M180,80 L230,110" fill="none" stroke="var(--purple)" stroke-width="2" marker-end="url(#aa-arrow)" color="var(--purple)"/>
 
           <rect x="230" y="46" width="130" height="40" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="295" y="70" text-anchor="middle" font-size="10" fill="var(--fg)">notes Application</text>
+          <text x="295" y="70" text-anchor="middle" font-size="10" fill="var(--fg)">app-a Application</text>
           <rect x="230" y="96" width="130" height="40" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="295" y="120" text-anchor="middle" font-size="10" fill="var(--fg)">keycloak Application</text>
+          <text x="295" y="120" text-anchor="middle" font-size="10" fill="var(--fg)">app-b Application</text>
 
           <path class="flow" d="M360,66 L420,66" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#aa-arrow)" color="var(--accent)"/>
           <rect x="420" y="46" width="200" height="40" rx="7" fill="var(--surface)" stroke="var(--border-strong)"/>
-          <text x="520" y="70" text-anchor="middle" font-size="9.5" fill="var(--fg)">manifests/notes/ の実リソース</text>
+          <text x="520" y="70" text-anchor="middle" font-size="9.5" fill="var(--fg)">app-aの実リソース</text>
         </svg>
-        <figcaption>これが、PR #80をマージしても<code>notes</code>というApplicationがすぐには現れず、まずroot-appが気づく必要があった理由。</figcaption>
+        <figcaption>これにより「新しいアプリをデプロイしたい」は「gitに1ファイル追加してpushする」だけで完結する。<code>kubectl apply</code>を手で打つ必要がない。</figcaption>
       </figure>
+
+      <div class="example"><span class="tag">検知の仕組み</span>
+        gitの変更はデフォルトでは<strong>ポーリング</strong>(数分おきに新しいコミットが無いか自分から確認)で検知する。GitHub側にWebhookを設定すれば、pushされた瞬間に通知が飛び即座に反映される。手動で今すぐ確認させたい時は、該当Applicationに<code>argocd.argoproj.io/refresh=hard</code>というannotationを付ける。
+      </div>
     </section>
 
     <!-- ============================================================ -->
     <section class="chapter" id="github">
       <div class="chapter-head">
         <span class="chip" style="background:#24292f">Gh</span>
-        <div><h2>GitHub</h2><p>変更の唯一の正本(source of truth)。「なぜそうしたか」を残す場所</p></div>
+        <div><h2>GitHub</h2><p>Gitホスティング + コードレビュー(PR) + 自動化基盤(Actions)</p></div>
       </div>
 
+      <h3>基本単位</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>用語</th><th>意味</th></tr>
+        <tr><td>コミット</td><td>変更のスナップショット1個(誰が・いつ・何を・なぜ、が記録される)</td></tr>
+        <tr><td>ブランチ</td><td>コミットの履歴を分岐させる名前付きの線。<code>main</code>が基準線になることが多い</td></tr>
+        <tr><td>プルリクエスト(PR)</td><td>「このブランチをmainに取り込んでほしい」という提案+レビューの場</td></tr>
+        <tr><td>Actions</td><td>リポジトリ内のイベント(push、PR、スケジュール等)をきっかけに自動実行するCI/CD機能</td></tr>
+      </table>
+      </div>
+
+      <h3>典型的な変更フロー</h3>
       <figure class="diagram">
-        <svg viewBox="0 0 900 190" role="img" aria-label="ブランチで修正してコミットし、PRを作って本文に理由を書き、マージしても自動では何も起きず、手動でworkflow_dispatchを実行して初めてTerraform applyが走る、GitHubの変更フローを示す図">
+        <svg viewBox="0 0 900 190" role="img" aria-label="ブランチで修正してコミットし、PRを作って本文に理由を書き、マージしても自動では何も起きず、手動でworkflow_dispatchを実行して初めて後続の自動化(例えばTerraform apply)が走るというGitHubの典型的な変更フローを示す図">
           <defs><marker id="gh-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="20" y="20" width="140" height="48" rx="8" fill="var(--surface-2)" stroke="var(--border)"/>
           <text x="90" y="48" text-anchor="middle" font-size="10.5" fill="var(--fg)">ブランチで修正</text>
@@ -502,23 +506,24 @@ data:
 
           <path d="M460,68 L460,100" fill="none" stroke="var(--warn)" stroke-width="2" stroke-dasharray="4 4"/>
           <rect x="360" y="100" width="200" height="40" rx="7" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.3"/>
-          <text x="460" y="124" text-anchor="middle" font-size="10" fill="var(--warn)">ここで自動実行は止まる</text>
+          <text x="460" y="124" text-anchor="middle" font-size="10" fill="var(--warn)">危険な操作は自動実行を止める設計も多い</text>
 
           <path class="flow" d="M560,120 L650,70" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#gh-arrow)" color="var(--accent)"/>
           <rect x="650" y="20" width="230" height="60" rx="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
           <text x="765" y="44" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">手動 workflow_dispatch</text>
-          <text x="765" y="60" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Web UI / gh api / スマホアプリ</text>
-          <text x="765" y="74" text-anchor="middle" font-size="9" fill="var(--fg-muted)">action: plan/apply/destroy</text>
+          <text x="765" y="60" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Web UI / gh api / モバイルアプリ</text>
+          <text x="765" y="74" text-anchor="middle" font-size="9" fill="var(--fg-muted)">入力パラメータ付きで起動も可能</text>
 
           <path class="flow" d="M765,80 L765,110" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#gh-arrow)" color="var(--accent)"/>
           <rect x="650" y="110" width="230" height="48" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)"/>
-          <text x="765" y="139" text-anchor="middle" font-size="10.5" fill="var(--fg)">GitHub Actions runner → Terraform apply</text>
+          <text x="765" y="139" text-anchor="middle" font-size="10.5" fill="var(--fg)">Actions runner → 実際の処理</text>
         </svg>
-        <figcaption><strong>mainへのmergeは、何も実行しない</strong>。Terraform applyはAWSの課金リソースを変える危険な操作なので、必ず人間が明示的にトリガーする<code>workflow_dispatch</code>を挟んでいる。ArgoCD側は逆にこの手動トリガーが要らず自動でpollする(ArgoCD章参照) — 同じ「GitHubの変更を反映する」でも、リスクの大きさで扱いを変えている。</figcaption>
+        <figcaption>Actionsのワークフローは<code>on:</code>に書いたイベントで起動する。<code>push</code>/<code>pull_request</code>は自動発火、<code>schedule</code>は定期実行、<code>workflow_dispatch</code>は人が明示的にボタンを押すかAPIを叩いた時だけ動く。影響が大きい処理(インフラ変更など)はあえて最後の手動トリガーだけにして、意図しない実行を防ぐのが定石。</figcaption>
       </figure>
 
-      <div class="lab-note"><span class="tag">コマンド</span>
-    <pre style="margin:8px 0 0"><code>gh api repos/&lt;owner&gt;/&lt;repo&gt;/actions/workflows/&lt;workflow&gt;.yml/dispatches \
+      <div class="example"><span class="tag">コマンド例</span>
+    <pre style="margin:8px 0 0"><code># workflow_dispatchを手動で起動する
+    gh api repos/&lt;owner&gt;/&lt;repo&gt;/actions/workflows/&lt;workflow&gt;.yml/dispatches \
       -X POST -f ref=main -f "inputs[action]=apply"</code></pre>
       </div>
     </section>
@@ -527,15 +532,28 @@ data:
     <section class="chapter" id="aws">
       <div class="chapter-head">
         <span class="chip" style="background:#ec7211">Aws</span>
-        <div><h2>AWS</h2><p>Systems Manager中心。VMをクラウド側から見えるようにし、パッチ適用を段階的に進める</p></div>
+        <div><h2>AWS</h2><p>Amazon Web Services — クラウド上のサーバー・ネットワーク・各種マネージドサービス</p></div>
       </div>
 
-      <h3>オンプレのVMをAWSに登録する: Hybrid Activation</h3>
+      <h3>IAM: 誰が・何に・何をできるか</h3>
+      <p>AWSの全操作はIAM(Identity and Access Management)による認可を通る。覚えるべき3つの要素:</p>
+      <div class="table-wrap">
+      <table>
+        <tr><th>要素</th><th>意味</th></tr>
+        <tr><td>ユーザー/ロール</td><td>「誰が」にあたる主体。ロールは人ではなくサービスやアプリが引き受ける一時的な身分</td></tr>
+        <tr><td>ポリシー</td><td>「何に・何を」を定義したJSONドキュメント(Action・Resource・Effectの組)</td></tr>
+        <tr><td>アタッチ</td><td>ポリシーをユーザー/ロールに結びつける操作。ここが漏れると権限不足のエラーになる</td></tr>
+      </table>
+      </div>
+
+      <h3>Systems Manager: オンプレもクラウドも同じ画面で管理</h3>
+      <p>AWS上のEC2インスタンスだけでなく、社内のサーバーやオンプレのVMも「Managed Instance」として登録すれば、同じSystems Managerの機能(コマンド実行、パッチ管理、インベントリ収集)が使える。登録には<strong>Hybrid Activation</strong>という仕組みを使う。</p>
+
       <figure class="diagram">
-        <svg viewBox="0 0 820 160" role="img" aria-label="家のKVMホスト上のVMが一時的なアクティベーションコードを使ってSSMエージェント経由でAWSに登録され、Managed Instanceとなってマネジメントコンソールから見えるようになる経路の図">
+        <svg viewBox="0 0 820 160" role="img" aria-label="オンプレミスのサーバーが一時的なアクティベーションコードを使ってSSMエージェント経由でAWSに登録され、Managed Instanceとなってマネジメントコンソールから見えるようになる経路の図">
           <defs><marker id="aws-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="20" y="50" width="180" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="110" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">家のVM(RHEL/Win)</text>
+          <text x="110" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">オンプレミスのサーバー</text>
           <text x="110" y="92" text-anchor="middle" font-size="9" fill="var(--fg-muted)">EC2インスタンスではない</text>
 
           <path class="flow" d="M200,80 L260,80" fill="none" stroke="var(--warn)" stroke-width="2" marker-end="url(#aws-arrow)" color="var(--warn)"/>
@@ -549,17 +567,27 @@ data:
 
           <rect x="520" y="50" width="260" height="60" rx="9" fill="var(--surface)" stroke="var(--accent)" stroke-width="1.8"/>
           <text x="650" y="76" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">Managed Instance</text>
-          <text x="650" y="92" text-anchor="middle" font-size="9" fill="var(--fg-muted)">コンソールから見える・Patch Manager対象</text>
+          <text x="650" y="92" text-anchor="middle" font-size="9" fill="var(--fg-muted)">コンソールから見える・各機能の対象になる</text>
         </svg>
-        <figcaption>登録に使うIAMロールに<code>ssm:AddTagsToResource</code>等の権限が無いと、登録自体は通ってもタグ付けなどが途中で失敗する(実際にこのラボで起きた)。</figcaption>
+        <figcaption>登録さえすれば、あとはEC2インスタンスと同じ感覚でコマンド実行やパッチ適用の対象にできる。</figcaption>
       </figure>
 
-      <h3>Patch Managerの段階的ロールアウト</h3>
+      <h3>Patch Manager: パッチ適用の自動化</h3>
+      <p>3つの概念が組み合わさって動く。</p>
+      <div class="table-wrap">
+      <table>
+        <tr><th>要素</th><th>役割</th></tr>
+        <tr><td>パッチベースライン</td><td>どの分類・重要度のパッチを、公開から何日後に自動承認するか</td></tr>
+        <tr><td>メンテナンスウィンドウ</td><td>いつ・どのタグが付いたインスタンスに対して実行するか</td></tr>
+        <tr><td>ゲート(gate)</td><td>前段のウィンドウが成功していない限り、次を実行しない仕組み</td></tr>
+      </table>
+      </div>
+
       <figure class="diagram">
-        <svg viewBox="0 0 820 220" role="img" aria-label="testの承認からstg、prodへと、ゲートチェックを挟みながら順番にメンテナンスウィンドウが実行される段階的ロールアウトの図。コンプライアンス判定はベンダーのアドバイザリ情報を元にしておりローカルの状態とは独立していることも示す">
+        <svg viewBox="0 0 820 220" role="img" aria-label="検証環境の承認からステージング、本番へと、ゲートチェックを挟みながら順番にメンテナンスウィンドウが実行される段階的ロールアウトの図。コンプライアンス判定はベンダーのアドバイザリ情報を元にしておりローカルの状態とは独立していることも示す">
           <defs><marker id="pm-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="20" y="30" width="200" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="120" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">test</text>
+          <text x="120" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">検証環境</text>
           <text x="120" y="70" text-anchor="middle" font-size="9" fill="var(--fg-muted)">承認0日・自動再起動</text>
           <text x="120" y="83" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">ゲート無し</text>
 
@@ -567,33 +595,54 @@ data:
           <text x="250" y="48" text-anchor="middle" font-size="9" fill="var(--fg-muted)">成功確認後</text>
 
           <rect x="280" y="30" width="200" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="380" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">stg</text>
-          <text x="380" y="70" text-anchor="middle" font-size="9" fill="var(--fg-muted)">承認1日・ゲート: test成功必須</text>
+          <text x="380" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">ステージング環境</text>
+          <text x="380" y="70" text-anchor="middle" font-size="9" fill="var(--fg-muted)">承認1日・ゲート: 検証環境の成功必須</text>
 
           <path class="flow" d="M480,60 L540,60" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#pm-arrow)" color="var(--accent)"/>
 
           <rect x="540" y="30" width="200" height="60" rx="9" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="640" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">prod</text>
+          <text x="640" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">本番環境</text>
           <text x="640" y="70" text-anchor="middle" font-size="9" fill="var(--fg-muted)">承認2日・再起動は手動</text>
 
           <rect x="20" y="130" width="720" height="70" rx="9" fill="var(--warn-soft)" stroke="var(--warn)" stroke-width="1.3"/>
           <text x="40" y="152" font-size="10.5" font-weight="700" fill="var(--warn)">コンプライアンス判定はローカルミラーと独立</text>
           <text x="40" y="170" font-size="9.5" fill="var(--fg)">AWSが別途持つベンダーのアドバイザリ情報 vs 実際のインストール済みバージョンを比較。</text>
-          <text x="40" y="186" font-size="9.5" fill="var(--fg)">ミラー(reposync)が遅れていると「承認済みなのにインストールできず非準拠が残る」ズレが起きる。</text>
+          <text x="40" y="186" font-size="9.5" fill="var(--fg)">社内ミラーの同期が遅れていると「承認済みなのにインストールできず非準拠が残る」ズレが起きる。</text>
         </svg>
-        <figcaption>「stgはtestが成功したら」は<strong>承認日数ではなく、メンテナンスウィンドウの実行順序+ゲートチェック</strong>で実現している。承認日数自体は常にアドバイザリの公開日からの経過日数で決まる。</figcaption>
+        <figcaption>「ステージングは検証環境が成功したら」は、承認日数ではなく<strong>メンテナンスウィンドウの実行順序+ゲートチェック</strong>で実現する。承認日数自体は常にアドバイザリの公開日からの経過日数で決まり、前段の成功とは無関係。</figcaption>
       </figure>
+
+      <h3>その他よく使うサービス</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>サービス</th><th>役割</th></tr>
+        <tr><td>Route53</td><td>DNS(ドメイン名の管理・名前解決)</td></tr>
+        <tr><td>S3</td><td>オブジェクトストレージ(ファイルを置く場所)</td></tr>
+        <tr><td>Athena + Glue</td><td>S3上のデータをSQLでクエリできるようにする(サーバーレス分析)</td></tr>
+      </table>
+      </div>
     </section>
 
     <!-- ============================================================ -->
     <section class="chapter" id="terraform">
       <div class="chapter-head">
         <span class="chip" style="background:#5c4ee5">Tf</span>
-        <div><h2>Terraform</h2><p>AWS側のあるべき姿を宣言的なコード(HCL)で書き、それを実環境に適用する</p></div>
+        <div><h2>Terraform</h2><p>クラウドリソースを宣言的なコード(HCL)で管理するIaC(Infrastructure as Code)ツール</p></div>
+      </div>
+
+      <h3>基本概念</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>用語</th><th>意味</th></tr>
+        <tr><td>プロバイダー</td><td>どのクラウド/サービスを操作するかのプラグイン(AWS、GCP等)</td></tr>
+        <tr><td>リソース</td><td>実際に作りたいものの単位(<code>aws_instance</code>、<code>aws_route53_record</code>等)</td></tr>
+        <tr><td>state(状態ファイル)</td><td>「前回適用した結果、実際に何が存在するか」の記録。差分計算の基準になる</td></tr>
+        <tr><td>モジュール</td><td>複数のリソース定義を再利用可能な単位にまとめたもの</td></tr>
+      </table>
       </div>
 
       <figure class="diagram">
-        <svg viewBox="0 0 820 220" role="img" aria-label="HCLファイルとstateファイルの差分をplanで計算し、applyで実際のAWSリソースに反映し、その結果をstateファイルに書き戻すTerraformのサイクルを示す図">
+        <svg viewBox="0 0 820 220" role="img" aria-label="HCLファイルとstateファイルの差分をplanで計算し、applyで実際のクラウドリソースに反映し、その結果をstateファイルに書き戻すTerraformのサイクルを示す図">
           <defs><marker id="tf-arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 Z" fill="currentColor"/></marker></defs>
           <rect x="30" y="30" width="170" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
           <text x="115" y="54" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">HCLファイル</text>
@@ -616,32 +665,36 @@ data:
 
           <path class="flow" d="M590,103 L660,103" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#tf-arrow)" color="var(--accent)"/>
           <rect x="660" y="75" width="140" height="56" rx="8" fill="var(--surface-2)" stroke="var(--border-strong)" stroke-width="1.4"/>
-          <text x="730" y="99" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">実際のAWS</text>
-          <text x="730" y="115" text-anchor="middle" font-size="9" fill="var(--fg-muted)">パッチベースライン等</text>
+          <text x="730" y="99" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">実際のクラウド</text>
+          <text x="730" y="115" text-anchor="middle" font-size="9" fill="var(--fg-muted)">リソースが作成・変更される</text>
 
           <path class="flow" d="M660,120 C600,170 260,170 200,158" fill="none" stroke="var(--fg-muted)" stroke-width="1.6" marker-end="url(#tf-arrow)"/>
           <text x="430" y="200" text-anchor="middle" font-size="9.5" fill="var(--fg-muted)">applyの結果をstateに書き戻し、次回のplanの基準にする</text>
         </svg>
-        <figcaption><code>plan</code>は読み取り専用で安全(何回実行しても変化なし)。<strong>危険なのは<code>apply</code>だけ</strong> — だからこそGitHub章の「手動workflow_dispatch」の関門がある。</figcaption>
+        <figcaption><code>plan</code>は読み取り専用で安全(何回実行しても変化なし)。<strong>危険なのは<code>apply</code>だけ</strong> — だからこそ実行前に必ず<code>plan</code>の出力をレビューする習慣が大事。</figcaption>
       </figure>
 
-      <h3>このラボでの構成例</h3>
-      <div class="table-wrap">
-      <table>
-        <tr><th>リソース</th><th>何を宣言しているか</th></tr>
-        <tr><td><code>aws_ssm_patch_baseline</code></td><td>承認日数・分類・重要度</td></tr>
-        <tr><td><code>aws_ssm_maintenance_window</code></td><td>いつ・どのタグのVMに実行するか</td></tr>
-        <tr><td><code>aws_iam_role_policy</code></td><td>Hybrid Activation用ロールの権限</td></tr>
-        <tr><td><code>aws_route53_record</code></td><td>notes.focus4.net等のDNS</td></tr>
-      </table>
-      </div>
+      <h3>destroy: リソースを消す</h3>
+      <p><code>terraform destroy</code>は、定義されている全リソースを削除するコマンド。間違って実行すると実データが消えることがあるため、<code>lifecycle { prevent_destroy = true }</code>のような保護を重要なリソースには付けておくことが多い。</p>
     </section>
 
     <!-- ============================================================ -->
     <section class="chapter" id="ansible">
       <div class="chapter-head">
         <span class="chip" style="background:#1a1a1a">An</span>
-        <div><h2>Ansible</h2><p>エージェント不要。制御ノードからSSHで直接、複数台を同じ状態に収束させる</p></div>
+        <div><h2>Ansible</h2><p>エージェント不要。制御ノードからSSHで直接、複数台を同じ状態に収束させる構成管理ツール</p></div>
+      </div>
+
+      <h3>基本単位</h3>
+      <div class="table-wrap">
+      <table>
+        <tr><th>用語</th><th>意味</th></tr>
+        <tr><td>インベントリ</td><td>管理対象サーバーの一覧(IP/ホスト名、グループ分け)</td></tr>
+        <tr><td>Playbook</td><td>「この順番でこれらのタスクを実行する」というYAMLの手順書</td></tr>
+        <tr><td>タスク</td><td>Playbookの中の1ステップ。実体はモジュール(後述)の呼び出し</td></tr>
+        <tr><td>モジュール</td><td>「パッケージをインストールする」「ファイルをコピーする」等の再利用可能な処理単位</td></tr>
+        <tr><td>ロール</td><td>タスク・変数・テンプレートをひとまとまりにした再利用可能な部品</td></tr>
+      </table>
       </div>
 
       <figure class="diagram">
@@ -650,7 +703,7 @@ data:
           <rect x="30" y="80" width="190" height="70" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.6"/>
           <text x="125" y="105" text-anchor="middle" font-size="11" font-weight="700" fill="var(--fg)">制御ノード</text>
           <text x="125" y="121" text-anchor="middle" font-size="9" fill="var(--fg-muted)">ansible-playbook実行</text>
-          <text x="125" y="135" text-anchor="middle" font-size="9" fill="var(--fg-muted)">inventory + playbook</text>
+          <text x="125" y="135" text-anchor="middle" font-size="9" fill="var(--fg-muted)">インベントリ + Playbook</text>
 
           <path class="flow" d="M220,100 L300,50" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#an-arrow)" color="var(--accent)"/>
           <path class="flow" d="M220,115 L300,115" fill="none" stroke="var(--accent)" stroke-width="2" marker-end="url(#an-arrow)" color="var(--accent)"/>
@@ -658,28 +711,27 @@ data:
           <text x="250" y="70" text-anchor="middle" font-size="9" fill="var(--fg-muted)">SSH</text>
 
           <rect x="300" y="26" width="200" height="48" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="400" y="48" text-anchor="middle" font-size="10.5" fill="var(--fg)">KVMホスト(rancher)</text>
-          <text x="400" y="64" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">ネットワーク/VM定義</text>
+          <text x="400" y="54" text-anchor="middle" font-size="10.5" fill="var(--fg)">サーバーA</text>
 
           <rect x="300" y="91" width="200" height="48" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="400" y="113" text-anchor="middle" font-size="10.5" fill="var(--fg)">RHEL VM群</text>
-          <text x="400" y="129" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">固定IP注入・SSH鍵配布</text>
+          <text x="400" y="119" text-anchor="middle" font-size="10.5" fill="var(--fg)">サーバーB</text>
 
           <rect x="300" y="156" width="200" height="48" rx="7" fill="var(--surface-2)" stroke="var(--border)"/>
-          <text x="400" y="178" text-anchor="middle" font-size="10.5" fill="var(--fg)">Windows VM群</text>
-          <text x="400" y="194" text-anchor="middle" font-size="8.5" fill="var(--fg-muted)">firstboot注入経由</text>
+          <text x="400" y="184" text-anchor="middle" font-size="10.5" fill="var(--fg)">サーバーC</text>
 
           <rect x="560" y="80" width="230" height="70" rx="9" fill="var(--surface)" stroke="var(--border-strong)" stroke-width="1.4"/>
           <text x="675" y="104" text-anchor="middle" font-size="10.5" font-weight="700" fill="var(--fg)">冪等(idempotent)</text>
           <text x="675" y="120" text-anchor="middle" font-size="9" fill="var(--fg-muted)">何回実行しても安全</text>
-          <text x="675" y="134" text-anchor="middle" font-size="9" fill="var(--fg-muted)">(既存のものはスキップ)</text>
+          <text x="675" y="134" text-anchor="middle" font-size="9" fill="var(--fg-muted)">(既にあるべき状態ならスキップ)</text>
         </svg>
-        <figcaption>Kubernetesの「コントローラが差分を監視し続ける」のとは違い、Ansibleは<strong>実行した瞬間だけ</strong>収束させる(push型・一回性)。だから「毎回実行しても安全」という設計(冪等性)が特に重要になる。</figcaption>
+        <figcaption>サーバー側にエージェントは不要(SSHが通ればよい)。これがChef/Puppetのようなエージェント常駐型のツールとの大きな違い。Kubernetesの「コントローラが差分を監視し続ける」のとは違い、Ansibleは<strong>実行した瞬間だけ</strong>収束させる(push型・一回性)。</figcaption>
       </figure>
 
-      <div class="lab-note"><span class="tag">実例: add_host</span>
-        新しく作ったVMを静的なインベントリファイルに書いておく必要はない。<code>ansible.builtin.add_host</code>で同じplaybook実行中に動的にインベントリへ追加し、同じ実行の後半ですぐSSH接続して設定できる。
-      </div>
+      <h3>冪等性(idempotency)とは</h3>
+      <p>同じ操作を何度実行しても、最初の1回実行したのと同じ結果になる性質。「ファイルが存在しなければ作る」というタスクは、既に存在すれば何もしない(冪等)。これにより、Playbookを安全に繰り返し実行できる — 既に収束済みの部分はスキップされ、変化があった部分だけが動く。</p>
+
+      <h3>動的インベントリ</h3>
+      <p>管理対象を静的なファイルに書いておくのではなく、実行中にクラウドAPI等へ問い合わせて動的に組み立てる方法もある。Playbookの中で新しいサーバーを作成し、同じ実行の中でそのサーバーに対してすぐ後続の設定を行う、といった使い方ができる。</p>
     </section>
 
     <footer>インフラ技術教科書 &middot; <a class="back-top" href="#overview">先頭に戻る</a></footer>

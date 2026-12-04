@@ -260,28 +260,9 @@
     - name: Register with Red Hat Subscription Management
       ansible.builtin.import_tasks: tasks/rhsm-workload.yml
 
-# WSUSはWindows業務VMの前提(Windows Updateのコンテンツ取得元)なので先に設定する。
-- name: Configure the WSUS server
-  hosts: lab_wsus
-  gather_facts: false
-
-  vars_files:
-    - vars.yml
-
-  vars:
-    vm_tags: "{{ {'Name': vm.name} | combine(vm.tags) }}"
-
-  tasks:
-    - name: Configure the hostname, timezone and SSH
-      ansible.builtin.import_tasks: tasks/common-windows.yml
-
-    - name: Register the VM with Systems Manager
-      ansible.builtin.import_tasks: tasks/ssm-agent-windows.yml
-
-    - name: Install and configure WSUS
-      ansible.builtin.import_tasks: tasks/wsus.yml
-
-- name: Configure the Windows workload VMs (test / stg / prod)
+# WindowsはWSUSを置かず、Windows Updateから直接パッチを取得する(Microsoft Update既定)。
+# 実際にどのパッチを入れるかはAWS Patch Managerのベースラインが決める(RHEL/mirrorと同じ考え方)。
+- name: Configure the Windows workload VMs
   hosts: lab_workload-windows
   gather_facts: false
 
@@ -294,9 +275,6 @@
   tasks:
     - name: Configure the hostname, timezone and SSH
       ansible.builtin.import_tasks: tasks/common-windows.yml
-
-    - name: Point Windows Update at the WSUS server
-      ansible.builtin.import_tasks: tasks/workload-windows.yml
 
     - name: Register the VM with Systems Manager
       ansible.builtin.import_tasks: tasks/ssm-agent-windows.yml

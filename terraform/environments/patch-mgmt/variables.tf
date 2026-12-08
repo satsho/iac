@@ -24,9 +24,14 @@ variable "patch_baselines" {
   description = <<-EOT
     環境ごとのパッチベースライン。キーがパッチグループ名(rhel10-<キー>)になる。
     VMのPatchGroupタグ(ansible/patch-mgmt/vars.yml)と一致させること。
-    承認方式はどちらか一方を指定する:
+    承認方式は次のいずれか(どちらも省略すると手動承認のみになる):
       approve_after_days : アドバイザリの日付から N 日経ったパッチを自動承認(0〜360)
       approve_until_date : この日付(YYYY-MM-DD)以前のパッチだけを承認(「testで検証した日付」まで、のように使う)
+      (両方省略)        : 自動承認ルール無し。approved_patchesに明示したパッチだけが承認される
+                          (何を入れるか目で確認してから承認したい環境向け。collect-patch-complianceの
+                          CloudWatch Logs/Grafanaダッシュボードで未適用パッチを確認し、
+                          承認するものをapproved_patchesに追記するか、documents/install-now.yamlの
+                          AddApprovedPatchesで個別承認する)
     approved_patches / rejected_patches には RHSA-2026:1234 のようなアドバイザリIDやCVE ID、パッケージ名を書ける。
   EOT
   type = map(object({
@@ -38,16 +43,20 @@ variable "patch_baselines" {
     rejected_patches   = optional(list(string), [])
   }))
   default = {
-    test = { approve_after_days = 0 }
-    stg  = { approve_after_days = 1 }
-    prod = { approve_after_days = 2 }
+    # test/stg/prodは全て手動承認のみ(自動承認ルール無し)。appstream等のマイナーバージョンが
+    # 上がって動かなくなる事故を避けるため、何が入るかを見てからapproved_patchesに追記する運用にする。
+    # インストールのタイミング自体は従来通りtest-weekly/stg-weekly/prod-weeklyの実行時刻が決める
+    # (承認とインストール実行は元々別物なので、「承認してから決まった時刻に入る」はここを変えなくても成立する)。
+    test = {}
+    stg  = {}
+    prod = {}
     # repository/infra用。スキャン(可視化)だけでインストールのウィンドウは置いていない
     mgmt = { approve_after_days = 0 }
   }
 
   validation {
-    condition     = alltrue([for b in values(var.patch_baselines) : (b.approve_after_days == null) != (b.approve_until_date == null)])
-    error_message = "approve_after_days と approve_until_date はどちらか一方だけを指定してください。"
+    condition     = alltrue([for b in values(var.patch_baselines) : !(b.approve_after_days != null && b.approve_until_date != null)])
+    error_message = "approve_after_days と approve_until_date は同時に指定できません(両方省略すると手動承認のみになります)。"
   }
 }
 

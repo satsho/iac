@@ -209,7 +209,7 @@ target_tags = { PatchGroup = ["rhel10-prod"], App = ["app-a", "app-b"] }
 
 | パッチグループ | 承認 | 分類 | 深刻度 |
 |---|---|---|---|
-| `rhel10-test` | **手動承認のみ**(自動承認ルール無し) | Security | Critical / Important / Moderate / Low(=全部) |
+| `rhel10-test` | **手動承認のみ**(`approve_until_date = 2000-01-01`) | Security | Critical / Important / Moderate / Low(=全部) |
 | `rhel10-stg` | 同上 | 同上 | 同上 |
 | `rhel10-prod` | 同上 | 同上 | 同上 |
 | `rhel10-mgmt` | 0日後に自動承認 | 同上 | 同上(repository/infra。他ステージへのゲートは無い独立したウィンドウ) |
@@ -224,9 +224,15 @@ aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --p
 ### test/stg/prodは完全手動承認
 
 `appstream`のnginx等、マイナーバージョンが上がってアプリが動かなくなる事故を避けるため、
-test/stg/prodには`approve_after_days`/`approve_until_date`を設定していない。これにより
-**`approved_patches`に明示的に入れたパッチ(アドバイザリID/CVE ID)以外は一切承認されず、
-インストールもされない**。
+test/stg/prodの`approve_until_date`を遠い過去(`2000-01-01`)にしている。RHEL 10のアドバイザリが
+この日付以前に出ることはあり得ないので、実質「この条件で自動承認されるパッチは無い」という
+状態になる。これにより**`approved_patches`に明示的に入れたパッチ(アドバイザリID/CVE ID)
+以外は一切承認されず、インストールもされない**。
+
+(承認ルール自体を無くす=`approval_rule`ブロックを書かない、という方法も検討したが、
+AWSの`UpdatePatchBaseline` APIが承認ルール無しの更新を`missing required field,
+UpdatePatchBaselineInput.ApprovalRules.PatchRules`で拒否するため不可。「遠い過去の日付」が
+実務上の標準的な回避策になっている。)
 
 運用の流れ:
 

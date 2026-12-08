@@ -6,8 +6,7 @@ locals {
   patch_baseline_approval_descriptions = {
     for env, b in var.patch_baselines : env => (
       b.approve_after_days != null ? "approve after ${b.approve_after_days} day(s)" :
-      b.approve_until_date != null ? "approve until ${b.approve_until_date}" :
-      "manual approval only (approved_patches)"
+      "approve until ${b.approve_until_date}"
     )
   }
 }
@@ -27,24 +26,23 @@ resource "aws_ssm_patch_baseline" "rhel" {
   # BLOCK: 他パッケージの依存関係として引き込まれる場合も含めてインストールしない
   rejected_patches_action = "BLOCK"
 
-  # approve_after_days/approve_until_dateがどちらも無い環境(test/stg/prod)は、承認ルール自体を
-  # 作らない。approved_patchesに明示したパッチだけが承認される完全手動運用になる。
-  dynamic "approval_rule" {
-    for_each = (each.value.approve_after_days != null || each.value.approve_until_date != null) ? [1] : []
-    content {
-      approve_after_days  = each.value.approve_after_days
-      approve_until_date  = each.value.approve_until_date
-      enable_non_security = false
+  # AWSのUpdatePatchBaseline APIは承認ルールが1つも無い更新を拒否する
+  # ("missing required field, UpdatePatchBaselineInput.ApprovalRules.PatchRules")ため、
+  # 承認ルール自体は必ず1つ持たせる。test/stg/prodはapprove_until_dateを遠い過去にすることで
+  # 実質「何も自動承認しない」を表現している(variables.tf参照)。
+  approval_rule {
+    approve_after_days  = each.value.approve_after_days
+    approve_until_date  = each.value.approve_until_date
+    enable_non_security = false
 
-      patch_filter {
-        key    = "CLASSIFICATION"
-        values = each.value.classifications
-      }
+    patch_filter {
+      key    = "CLASSIFICATION"
+      values = each.value.classifications
+    }
 
-      patch_filter {
-        key    = "SEVERITY"
-        values = each.value.severities
-      }
+    patch_filter {
+      key    = "SEVERITY"
+      values = each.value.severities
     }
   }
 

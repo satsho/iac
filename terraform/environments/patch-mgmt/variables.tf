@@ -24,10 +24,13 @@ variable "patch_baselines" {
   description = <<-EOT
     環境ごとのパッチベースライン。キーがパッチグループ名(rhel10-<キー>)になる。
     VMのPatchGroupタグ(ansible/patch-mgmt/vars.yml)と一致させること。
-    承認方式は次のいずれか(どちらも省略すると手動承認のみになる):
+    承認方式はどちらか一方を指定する(AWSのUpdatePatchBaseline APIが承認ルール無しの
+    更新を受け付けないため、approval_ruleは必ず1つ持たせる必要がある):
       approve_after_days : アドバイザリの日付から N 日経ったパッチを自動承認(0〜360)
       approve_until_date : この日付(YYYY-MM-DD)以前のパッチだけを承認(「testで検証した日付」まで、のように使う)
-      (両方省略)        : 自動承認ルール無し。approved_patchesに明示したパッチだけが承認される
+                          実質的に手動承認だけにしたい場合は、この日付を遠い過去
+                          (例: "2000-01-01")にする。これで本物のパッチが自動承認される
+                          ことは無くなり、approved_patchesに明示したパッチだけが承認される
                           (何を入れるか目で確認してから承認したい環境向け。collect-patch-complianceの
                           CloudWatch Logs/Grafanaダッシュボードで未適用パッチを確認し、
                           承認するものをapproved_patchesに追記するか、documents/install-now.yamlの
@@ -43,20 +46,22 @@ variable "patch_baselines" {
     rejected_patches   = optional(list(string), [])
   }))
   default = {
-    # test/stg/prodは全て手動承認のみ(自動承認ルール無し)。appstream等のマイナーバージョンが
-    # 上がって動かなくなる事故を避けるため、何が入るかを見てからapproved_patchesに追記する運用にする。
+    # test/stg/prodは全て手動承認のみ。appstream等のマイナーバージョンが上がって動かなくなる
+    # 事故を避けるため、何が入るかを見てからapproved_patchesに追記する運用にする。
+    # approve_until_dateを遠い過去にすることで「絶対に自動承認されない」を表現している
+    # (AWS側の制約でapproval_rule自体を無くすことはできないため)。
     # インストールのタイミング自体は従来通りtest-weekly/stg-weekly/prod-weeklyの実行時刻が決める
     # (承認とインストール実行は元々別物なので、「承認してから決まった時刻に入る」はここを変えなくても成立する)。
-    test = {}
-    stg  = {}
-    prod = {}
+    test = { approve_until_date = "2000-01-01" }
+    stg  = { approve_until_date = "2000-01-01" }
+    prod = { approve_until_date = "2000-01-01" }
     # repository/infra用。スキャン(可視化)だけでインストールのウィンドウは置いていない
     mgmt = { approve_after_days = 0 }
   }
 
   validation {
-    condition     = alltrue([for b in values(var.patch_baselines) : !(b.approve_after_days != null && b.approve_until_date != null)])
-    error_message = "approve_after_days と approve_until_date は同時に指定できません(両方省略すると手動承認のみになります)。"
+    condition     = alltrue([for b in values(var.patch_baselines) : (b.approve_after_days == null) != (b.approve_until_date == null)])
+    error_message = "approve_after_days と approve_until_date はどちらか一方だけを指定してください。"
   }
 }
 

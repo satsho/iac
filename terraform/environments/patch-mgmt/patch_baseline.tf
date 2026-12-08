@@ -1,13 +1,22 @@
 locals {
   # パッチベースラインのキー(test/stg/prod/mgmt) => パッチグループ名。インスタンスの PatchGroup タグと一致させる
   patch_groups = { for env in keys(var.patch_baselines) : env => "rhel10-${env}" }
+
+  # ベースラインのdescriptionに出す、承認方式の一言説明
+  patch_baseline_approval_descriptions = {
+    for env, b in var.patch_baselines : env => (
+      b.approve_after_days != null ? "approve after ${b.approve_after_days} day(s)" :
+      b.approve_until_date != null ? "approve until ${b.approve_until_date}" :
+      "manual approval only (approved_patches)"
+    )
+  }
 }
 
 resource "aws_ssm_patch_baseline" "rhel" {
   for_each = var.patch_baselines
 
   name             = "${local.name}-rhel10-${each.key}"
-  description      = "RHEL 10 ${each.key}: ${each.value.approve_until_date == null ? "approve after ${each.value.approve_after_days} day(s)" : "approve until ${each.value.approve_until_date}"}"
+  description      = "RHEL 10 ${each.key}: ${local.patch_baseline_approval_descriptions[each.key]}"
   operating_system = "REDHAT_ENTERPRISE_LINUX"
 
   # 承認ルールより優先される明示リスト。緊急パッチ(承認待ち日数を飛ばしたい)はapproved_patchesに、
@@ -18,19 +27,24 @@ resource "aws_ssm_patch_baseline" "rhel" {
   # BLOCK: 他パッケージの依存関係として引き込まれる場合も含めてインストールしない
   rejected_patches_action = "BLOCK"
 
-  approval_rule {
-    approve_after_days  = each.value.approve_after_days
-    approve_until_date  = each.value.approve_until_date
-    enable_non_security = false
+  # approve_after_days/approve_until_dateがどちらも無い環境(test/stg/prod)は、承認ルール自体を
+  # 作らない。approved_patchesに明示したパッチだけが承認される完全手動運用になる。
+  dynamic "approval_rule" {
+    for_each = (each.value.approve_after_days != null || each.value.approve_until_date != null) ? [1] : []
+    content {
+      approve_after_days  = each.value.approve_after_days
+      approve_until_date  = each.value.approve_until_date
+      enable_non_security = false
 
-    patch_filter {
-      key    = "CLASSIFICATION"
-      values = each.value.classifications
-    }
+      patch_filter {
+        key    = "CLASSIFICATION"
+        values = each.value.classifications
+      }
 
-    patch_filter {
-      key    = "SEVERITY"
-      values = each.value.severities
+      patch_filter {
+        key    = "SEVERITY"
+        values = each.value.severities
+      }
     }
   }
 

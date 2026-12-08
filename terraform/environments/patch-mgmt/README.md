@@ -209,9 +209,9 @@ target_tags = { PatchGroup = ["rhel10-prod"], App = ["app-a", "app-b"] }
 
 | パッチグループ | 承認 | 分類 | 深刻度 |
 |---|---|---|---|
-| `rhel10-test` | 0日後に自動承認 | Security | Critical / Important / Moderate / Low(=全部) |
-| `rhel10-stg` | 1日後に自動承認 | 同上 | 同上 |
-| `rhel10-prod` | 2日後に自動承認 | 同上 | 同上 |
+| `rhel10-test` | **手動承認のみ**(自動承認ルール無し) | Security | Critical / Important / Moderate / Low(=全部) |
+| `rhel10-stg` | 同上 | 同上 | 同上 |
+| `rhel10-prod` | 同上 | 同上 | 同上 |
 | `rhel10-mgmt` | 0日後に自動承認 | 同上 | 同上(repository/infra。他ステージへのゲートは無い独立したウィンドウ) |
 
 分類・深刻度に指定できる値は OS ごとに決まっている。絞り込みを変えるときは次で確認できる:
@@ -221,23 +221,31 @@ aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --p
 aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --property SEVERITY
 ```
 
-### 注意: 「承認N日」は「前段が成功してからN日」ではない
+### test/stg/prodは完全手動承認
 
+`appstream`のnginx等、マイナーバージョンが上がってアプリが動かなくなる事故を避けるため、
+test/stg/prodには`approve_after_days`/`approve_until_date`を設定していない。これにより
+**`approved_patches`に明示的に入れたパッチ(アドバイザリID/CVE ID)以外は一切承認されず、
+インストールもされない**。
+
+運用の流れ:
+
+1. `documents/collect-patch-compliance.yaml`(1時間ごと)が集めた未適用パッチ一覧を、
+   Grafanaダッシュボード(またはCloudWatch Logs Insights)で確認し、何が入ろうとしているか目で見る
+2. 問題無さそうなものだけ、`variables.tf`の該当環境の`approved_patches`にアドバイザリID
+   (`RHSA-2026:1234`等)を追記してPR → マージ → `terraform apply`
+   (急ぎの場合は`documents/install-now.yaml`の`AddApprovedPatches`で個別に承認しつつ即インストールも可能)
+3. 承認済みのパッチは、次に回ってくる`test-weekly`/`stg-weekly`/`prod-weekly`の実行時刻
+   (下表参照)に初めてインストールされる。**承認とインストールのタイミングは別物**なので、
+   「承認だけ先にしておいて、決まった時間に入る」という動きはこの設計のままで成立する
+
+### 参考: mgmtだけ残っている「承認N日」の考え方
+
+`rhel10-mgmt`(repository/infra)だけは引き続き`approve_after_days`を使っている。
 Patch Manager の承認日数は **アドバイザリ(RHSA)の日付から数える**(updateinfo.xml の日付。
-AWS のドキュメントでは更新日(Updated Date)が基準と説明されている)。前の環境の結果とは関係なく、日付だけで決まる。
+AWS のドキュメントでは更新日(Updated Date)が基準と説明されている)。
 
-例: `RHSA-2026:1234` の日付が 10/19(月)23:00 の場合
-
-| ベースライン | いつから承認されるか |
-|---|---|
-| test(0日) | 10/19 23:00 から |
-| stg(1日) | 10/20 23:00 から |
-| prod(2日) | 10/21 23:00 から |
-
-なので「stg は test が成功したら」「prod は stg が成功したら」という条件は、
-ベースラインではなく **メンテナンスウィンドウの順番 + ゲートチェック** で実現している(次節)。
-
-また、アドバイザリの文言修正だけでも更新日が変わり、承認までのカウントがやり直しになることがある。
+アドバイザリの文言修正だけでも更新日が変わり、承認までのカウントがやり直しになることがある。
 
 ## メンテナンスウィンドウ
 
@@ -249,16 +257,20 @@ AWS のドキュメントでは更新日(Updated Date)が基準と説明され�
 | `mgmt-daily` | 毎日06:00 | PatchGroup=rhel10-mgmt | AUTOMATION | 手動(prodと同じ方針) | なし(repository/infra、他ステージと独立) |
 | `test-monthly-win` | 第3火曜(Patch Tuesday=第2火曜の1週間後)08:00 | PatchGroup=win2025-test | AUTOMATION | 自動 | なし(Windowsは patch-test-win 1台だけなので段階展開はしない) |
 
-1週間の流れの例(10/20 の週):
+1週間の流れの例(10/20 の週。test/stg/prodは手動承認のみなので、承認済みであることが前提):
 
 ```
 10/19(月) 23:00  RHSA-2026:1234 公開
 10/20(火) 00:00  repositoryがreposync → 01:00 infraがrsync → 01:30 全台スキャン
-          02:00  test-weekly : test(0日)は承認済み → インストール・自動再起動 → SUCCESS
+          朝      Grafana/CloudWatch Logsで未適用パッチの中身を確認し、
+                  問題無ければ approved_patches に RHSA-2026:1234 を追記してPR→マージ→apply
+                  (test/stg/prod いずれも同じリストに入れれば、承認自体は3環境分一度で済む)
+          02:00  test-weekly : approved_patchesに入っていればインストール・自動再起動 → SUCCESS
+                               (入っていなければ何も起きず、次週まで持ち越し)
 10/21(水) 02:00  stg-weekly  : ゲート「test-weekly が48時間以内にSUCCESS?」→ OK
-                               stg(1日)も承認済み → インストール・自動再起動
+                               承認済みならインストール・自動再起動
 10/23(金) 02:00  prod-weekly : ゲート「stg-weekly が72時間以内にSUCCESS?」→ OK
-                               prod(2日)も承認済み → インストール(再起動はしない)
+                               承認済みならインストール(再起動はしない)
           日中   運用者が都合の良いタイミングで RebootAndScan を実行
 ```
 

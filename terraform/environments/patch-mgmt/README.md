@@ -207,6 +207,9 @@ target_tags = { PatchGroup = ["rhel10-prod"], App = ["app-a", "app-b"] }
 
 ## パッチベースライン
 
+全ベースライン共通で、製品は`RedhatEnterpriseLinux10.2`に固定している(`ansible/patch-mgmt/vars.yml`の
+`rhel_release`と一致させる)。
+
 | パッチグループ | 承認 | 分類 | 深刻度 |
 |---|---|---|---|
 | `rhel10-test` | **手動承認のみ**(`approve_until_date = 2000-01-01`) | Security | Critical / Important / Moderate / Low(=全部) |
@@ -214,9 +217,10 @@ target_tags = { PatchGroup = ["rhel10-prod"], App = ["app-a", "app-b"] }
 | `rhel10-prod` | 同上 | 同上 | 同上 |
 | `rhel10-mgmt` | 0日後に自動承認 | 同上 | 同上(repository/infra。他ステージへのゲートは無い独立したウィンドウ) |
 
-分類・深刻度に指定できる値は OS ごとに決まっている。絞り込みを変えるときは次で確認できる:
+製品・分類・深刻度に指定できる値は OS ごとに決まっている。絞り込みを変えるときは次で確認できる:
 
 ```bash
+aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --property PRODUCT
 aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --property CLASSIFICATION
 aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --property SEVERITY
 ```

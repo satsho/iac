@@ -35,6 +35,14 @@ resource "aws_ssm_patch_baseline" "rhel" {
     approve_until_date  = each.value.approve_until_date
     enable_non_security = false
 
+    # ansible/patch-mgmt/vars.ymlのrhel_release("10.2")と一致させる。値は
+    # `aws ssm describe-patch-properties --operating-system REDHAT_ENTERPRISE_LINUX --property PRODUCT`
+    # で確認した正式な表記。
+    patch_filter {
+      key    = "PRODUCT"
+      values = ["RedhatEnterpriseLinux10.2"]
+    }
+
     patch_filter {
       key    = "CLASSIFICATION"
       values = each.value.classifications

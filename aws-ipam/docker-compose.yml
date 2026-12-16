@@ -37,6 +37,8 @@ services:
       AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-northeast-1}
       RUN_AT: ${RUN_AT:-03:00}
       RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      ASSUME_ROLES: ${ASSUME_ROLES:-}
+      ASSUME_ROLE_EXTERNAL_ID: ${ASSUME_ROLE_EXTERNAL_ID:-}
       # EC2 のインスタンスプロファイルを使う場合は何も設定しない（推奨）
       # 手元の ~/.aws を使う場合は下の AWS_PROFILE と volumes のコメントを外す
       # AWS_PROFILE: ${AWS_PROFILE:-default}

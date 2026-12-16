@@ -2,7 +2,7 @@
 {% block title %}{{ sub.name or sub.subnet_id }} - AWS IP 管理表{% endblock %}
 {% block body %}
 <div class="meta"><a href="/">一覧</a> ／ 最終更新：{{ snap.finished_at|jst }}</div>
-<h2 style="margin-top:0">{{ sub.name or "(名前なし)" }} <span class="muted">{{ sub.subnet_id }}・{{ sub.cidr_text }}・{{ sub.az }}・{{ sub.vpc_name or sub.vpc_id }}</span></h2>
+<h2 style="margin-top:0">{{ sub.name or "(名前なし)" }} <span class="muted">{{ sub.account_name }}{% if sub.account_name != sub.account_id %}（{{ sub.account_id }}）{% endif %}・{{ sub.subnet_id }}・{{ sub.cidr_text }}・{{ sub.az }}・{{ sub.vpc_name or sub.vpc_id }}</span></h2>
 
 <div class="cards">
   <div class="card"><div class="v">{{ '%.1f'|format(rate) }}%</div><div class="l">使用率</div></div>

@@ -24,7 +24,7 @@
   ],
   "timezone": "browser",
   "schemaVersion": 39,
-  "version": 1,
+  "version": 2,
   "editable": true,
   "time": {
     "from": "now-7d",
@@ -33,6 +33,31 @@
   "refresh": "5m",
   "templating": {
     "list": [
+      {
+        "name": "account",
+        "label": "アカウント",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_IPAM}"
+        },
+        "query": "SELECT DISTINCT account_name AS __text, account_id AS __value FROM snapshot_accounts WHERE status = 'ok' ORDER BY 1",
+        "definition": "SELECT DISTINCT account_name AS __text, account_id AS __value FROM snapshot_accounts WHERE status = 'ok' ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0
+      },
       {
         "name": "ipam_url",
         "type": "constant",
@@ -67,7 +92,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT count(*) FROM subnets WHERE snapshot_id = (SELECT max(id) FROM snapshots WHERE status = 'ok')"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT count(*) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
         }
       ],
       "options": {
@@ -126,7 +151,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT sum(used) FROM subnets WHERE snapshot_id = (SELECT max(id) FROM snapshots WHERE status = 'ok')"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT sum(s.used) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
         }
       ],
       "options": {
@@ -185,7 +210,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT sum(free) FROM subnets WHERE snapshot_id = (SELECT max(id) FROM snapshots WHERE status = 'ok')"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT sum(s.free) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
         }
       ],
       "options": {
@@ -223,7 +248,7 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "最終更新からの経過時間",
+      "title": "最終更新からの経過時間（最も古いアカウント）",
       "datasource": {
         "type": "grafana-postgresql-datasource",
         "uid": "${DS_IPAM}"
@@ -244,7 +269,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT extract(epoch FROM now() - max(finished_at)) / 3600 AS hours FROM snapshots WHERE status = 'ok'"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT extract(epoch FROM now() - min(finished_at)) / 3600 AS hours FROM l"
         }
       ],
       "options": {
@@ -311,7 +336,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT coalesce(nullif(name, ''), subnet_id) AS \"サブネット\", subnet_id,\n       vpc_name AS \"VPC\", az AS \"AZ\", cidr::text AS \"CIDR\",\n       round(100.0 * used / nullif(total - reserved, 0), 1) AS \"使用率\",\n       used AS \"使用中\", free AS \"空き\", total AS \"総数\"\nFROM subnets\nWHERE snapshot_id = (SELECT max(id) FROM snapshots WHERE status = 'ok')\nORDER BY \"使用率\" DESC"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT s.account_name AS \"アカウント\", coalesce(nullif(s.name, ''), s.subnet_id) AS \"サブネット\", s.subnet_id,\n       s.vpc_name AS \"VPC\", s.az AS \"AZ\", s.cidr::text AS \"CIDR\",\n       round(100.0 * s.used / nullif(s.total - s.reserved, 0), 1) AS \"使用率\",\n       s.used AS \"使用中\", s.free AS \"空き\", s.total AS \"総数\"\nFROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id\nORDER BY \"使用率\" DESC"
         }
       ],
       "options": {
@@ -443,7 +468,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "time_series",
-          "rawSql": "SELECT sn.started_at AS time,\n       coalesce(nullif(s.name, ''), s.subnet_id) AS metric,\n       s.used AS value\nFROM subnets s JOIN snapshots sn ON sn.id = s.snapshot_id\nWHERE sn.status = 'ok' AND $__timeFilter(sn.started_at)\nORDER BY 1"
+          "rawSql": "SELECT sn.started_at AS time,\n       s.account_name || ' / ' || coalesce(nullif(s.name, ''), s.subnet_id) AS metric,\n       s.used AS value\nFROM subnets s\nJOIN snapshot_accounts sa ON sa.snapshot_id = s.snapshot_id AND sa.account_id = s.account_id AND sa.status = 'ok'\nJOIN snapshots sn ON sn.id = s.snapshot_id\nWHERE s.account_id IN ($account) AND $__timeFilter(sn.started_at)\nORDER BY 1"
         }
       ],
       "options": {
@@ -497,7 +522,7 @@
           "editorMode": "code",
           "rawQuery": true,
           "format": "table",
-          "rawSql": "SELECT host(u.ip) AS \"IP\", coalesce(nullif(s.name, ''), s.subnet_id) AS \"サブネット\",\n       u.eni_id AS \"ENI\", u.eni_type AS \"種別\", u.kind AS \"割り当て\",\n       u.attached AS \"接続先\", u.description AS \"説明\", u.public_ip AS \"パブリックIP\"\nFROM ip_usage u JOIN subnets s USING (snapshot_id, subnet_id)\nWHERE u.snapshot_id = (SELECT max(id) FROM snapshots WHERE status = 'ok')\nORDER BY u.ip"
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT host(u.ip) AS \"IP\", s.account_name AS \"アカウント\", coalesce(nullif(s.name, ''), s.subnet_id) AS \"サブネット\",\n       u.eni_id AS \"ENI\", u.eni_type AS \"種別\", u.kind AS \"割り当て\",\n       u.attached AS \"接続先\", u.description AS \"説明\", u.public_ip AS \"パブリックIP\"\nFROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id\nJOIN ip_usage u ON u.snapshot_id = s.snapshot_id AND u.subnet_id = s.subnet_id\nORDER BY s.account_name, u.ip"
         }
       ],
       "options": {

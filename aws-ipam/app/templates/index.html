@@ -3,17 +3,22 @@
 {% if last_try and last_try.status == 'skipped' %}
 <div class="err" style="background:#fff8e1;border-color:#f3d27a">
   {{ last_try.started_at|jst }} の更新はスキップしました：{{ last_try.message }}<br>
-  MFA でログインし直すと自動で取得します。表示しているのは {{ snap.finished_at|jst if snap else '-' }} 時点のデータです。</div>
+  実行環境の認証情報が使えるようになると、次の実行で取得します。表示しているのは前回成功した時点のデータです。</div>
 {% endif %}
-{% if last_try and last_try.status == 'error' %}
+{% if last_try and last_try.status == 'error' and not failed %}
 <div class="err">直近の更新（{{ last_try.started_at|jst }}）が失敗しました：{{ last_try.message }}<br>
   表示しているのは前回成功した時点のデータです。</div>
 {% endif %}
 
-{% if not snap %}
+{% for f in failed %}
+<div class="err">{{ f.account_name }}{% if f.account_name != f.account_id %}（{{ f.account_id }}）{% endif %} の {{ f.started_at|jst }} の収集に失敗しました：{{ f.message }}<br>
+  このアカウントは、以前に成功した収集があればその時点のデータを表示しています。</div>
+{% endfor %}
+
+{% if not rows %}
 <p>まだデータがありません。collector の初回実行を待つか、<code>docker compose run --rm collector python collector.py --once</code> を実行してください。</p>
 {% else %}
-<div class="meta">最終更新：{{ snap.finished_at|jst }}（{{ snap.message }}）／ 増減は前回取得との比較</div>
+<div class="meta">{% if account_label %}{{ account_label }} ／ {% endif %}最終更新：{{ newest|jst }}{% if oldest != newest %}（最も古いアカウント {{ oldest|jst }}）{% endif %} ／ 増減は前回取得との比較</div>
 
 <div class="cards">
   <div class="card"><div class="v">{{ rows|length }}</div><div class="l">サブネット</div></div>
@@ -25,13 +30,13 @@
 <div class="wrap">
 <table>
   <thead><tr>
-    <th>リージョン</th><th>VPC</th><th>サブネット名</th><th>サブネットID</th><th>AZ</th><th>CIDR</th>
+    {% if multi %}<th>アカウント</th>{% endif %}<th>リージョン</th><th>VPC</th><th>サブネット名</th><th>サブネットID</th><th>AZ</th><th>CIDR</th>
     <th>使用率</th><th class="n">使用中</th><th class="n">増減</th><th class="n">空き</th><th class="n">総数</th><th></th>
   </tr></thead>
   <tbody>
   {% for r in rows %}
   <tr>
-    <td>{{ r.region }}</td>
+    {% if multi %}<td><a href="/?account={{ r.account_id }}">{{ r.account_name }}</a></td>{% endif %}<td>{{ r.region }}</td>
     <td>{{ r.vpc_name or r.vpc_id }}</td>
     <td><a href="/subnet/{{ r.subnet_id }}">{{ r.name or "(名前なし)" }}</a></td>
     <td class="muted">{{ r.subnet_id }}</td>

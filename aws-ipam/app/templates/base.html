@@ -13,6 +13,7 @@
   header a { color: #fff; text-decoration: none; font-weight: 600; font-size: 16px; }
   header form { margin-left: auto; }
   header input { padding: 5px 8px; border-radius: 4px; border: 0; width: 260px; }
+  header select { padding: 5px 8px; border-radius: 4px; border: 0; max-width: 280px; }
   main { padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
   .meta { color: var(--mut); margin-bottom: 12px; }
   .err { background: #fde8e8; border: 1px solid #f5b5b5; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
@@ -38,6 +39,14 @@
 <body>
 <header>
   <a href="/">AWS IP 管理表</a>
+  {% if accounts %}
+  <select aria-label="アカウント" onchange="location.href='/?account=' + encodeURIComponent(this.value)">
+    <option value="" {{ 'selected' if not account }}>すべてのアカウント（{{ accounts|length }}）</option>
+    {% for a in accounts %}
+    <option value="{{ a.account_id }}" {{ 'selected' if a.account_id == account }}>{{ a.account_name }}{% if a.account_name != a.account_id %}（{{ a.account_id }}）{% endif %}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
   <form action="/search"><input name="q" placeholder="IP / ENI / インスタンス / 説明で検索" value="{{ q|default('') }}"></form>
 </header>
 <main>

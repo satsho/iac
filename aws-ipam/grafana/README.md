@@ -5,7 +5,8 @@ ipam の PostgreSQL を Grafana のデータソースとして直接読みます
 
 `aws-ipam-dashboard.json` のパネル:
 
-- サブネット数 / 使用中 IP / 空き IP / 最終更新からの経過時間（3h でオレンジ、25h で赤）
+- 上部の変数 `アカウント` で対象アカウントを選択（複数選択・All 可）
+- サブネット数 / 使用中 IP / 空き IP / 最終更新からの経過時間（最も古いアカウント基準。3h でオレンジ、25h で赤）
 - サブネット一覧（使用率ゲージ。サブネット名のリンクで ipam の IP マップを開く）
 - 使用中 IP の推移（サブネット別の時系列）
 - 使用中 IP の一覧
@@ -18,6 +19,8 @@ CREATE ROLE grafana LOGIN PASSWORD 'xxxx';
 GRANT USAGE ON SCHEMA public TO grafana;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO grafana;"
 ```
+
+複数アカウント対応で増えたテーブル `snapshot_accounts` には、アプリの起動時に自動で SELECT 権限を付けます。
 
 ## 2. DB のポートを公開して、接続元を絞る
 

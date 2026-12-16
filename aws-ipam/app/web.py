@@ -12,16 +12,34 @@ from fastapi.templating import Jinja2Templates
 from psycopg.rows import dict_row
 
 from inventory import free_ranges, reserved_ips
+from schema import ensure_schema
 
 DSN = os.environ.get("DATABASE_URL", "postgresql://ipam:ipam@localhost:5432/ipam")
 TZ = ZoneInfo(os.environ.get("TZ_NAME", "Asia/Tokyo"))
-GRID_MAX_PREFIX = int(os.environ.get("GRID_MAX_PREFIX", "22"))   # /22 = 1024 個まで IP マップを描く
+GRID_MAX_PREFIX = int(os.environ.get("GRID_MAX_PREFIX", "22"))   # /22 = 1024 個まで 1 マス 1 IP で描く
 AUTH_USER = os.environ.get("BASIC_AUTH_USER")
 AUTH_PASS = os.environ.get("BASIC_AUTH_PASS")
+COOKIE = "ipam_account"
 
 app = FastAPI(title="AWS IP 管理表")
 templates = Jinja2Templates(directory=os.path.join(os.path.dirname(__file__), "templates"))
 templates.env.filters["jst"] = lambda d: d.astimezone(TZ).strftime("%Y-%m-%d %H:%M") if d else "-"
+
+# アカウントごとに「成功した収集」を新しい順に番号付けする（rn=1 が最新、rn=2 が前回）
+RANKED = """
+WITH ranked AS (
+    SELECT sa.account_id, sa.account_name, sa.snapshot_id, sn.finished_at,
+           row_number() OVER (PARTITION BY sa.account_id ORDER BY sa.snapshot_id DESC) AS rn
+      FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id
+     WHERE sa.status = 'ok'
+)
+"""
+
+
+@app.on_event("startup")
+def migrate():
+    with psycopg.connect(DSN) as conn:
+        ensure_schema(conn)
 
 
 @app.middleware("http")
@@ -45,9 +63,32 @@ def db():
     return psycopg.connect(DSN, row_factory=dict_row)
 
 
-def latest_two(conn):
-    return conn.execute(
-        "SELECT * FROM snapshots WHERE status='ok' ORDER BY started_at DESC LIMIT 2").fetchall()
+def selected_account(request):
+    """?account= があればそれ（空なら全アカウント）、なければ Cookie の値"""
+    if "account" in request.query_params:
+        return request.query_params["account"], True
+    return request.cookies.get(COOKIE, ""), False
+
+
+def accounts(conn):
+    """プルダウン用。最後に成功した収集があるアカウントの一覧"""
+    return conn.execute(RANKED + """
+        SELECT account_id, account_name, finished_at FROM ranked WHERE rn = 1
+        ORDER BY account_name, account_id""").fetchall()
+
+
+def render(request, name, ctx, conn):
+    account, from_query = selected_account(request)
+    accts = accounts(conn)
+    if account and account not in {a["account_id"] for a in accts}:
+        account = ""          # Cookie に残った、もう存在しないアカウント
+    resp = templates.TemplateResponse(request, name, {
+        **ctx, "accounts": accts, "account": account,
+        "account_label": next((a["account_name"] for a in accts if a["account_id"] == account), ""),
+    })
+    if from_query:
+        resp.set_cookie(COOKIE, account, max_age=60 * 60 * 24 * 365, samesite="lax")
+    return resp
 
 
 @app.get("/healthz", response_class=PlainTextResponse)
@@ -59,41 +100,50 @@ def healthz():
 
 @app.get("/")
 def index(request: Request):
+    account, _ = selected_account(request)
     with db() as conn:
-        snaps = latest_two(conn)
+        rows = conn.execute(RANKED + """
+            SELECT s.*, s.cidr::text AS cidr_text, l.finished_at, p.used AS prev_used
+              FROM ranked l
+              JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id
+              LEFT JOIN ranked pr ON pr.account_id = l.account_id AND pr.rn = 2
+              LEFT JOIN subnets p ON p.snapshot_id = pr.snapshot_id AND p.subnet_id = s.subnet_id
+             WHERE l.rn = 1 AND (%(a)s = '' OR l.account_id = %(a)s)
+             ORDER BY s.account_name, s.region, s.vpc_id, s.cidr""", {"a": account}).fetchall()
+        # 実行環境の認証情報でスキップした回（全アカウント共通）
         last_try = conn.execute(
             "SELECT * FROM snapshots ORDER BY started_at DESC LIMIT 1").fetchone()
-        rows = []
-        if snaps:
-            prev_id = snaps[1]["id"] if len(snaps) > 1 else None
-            rows = conn.execute(
-                """SELECT s.*, s.cidr::text AS cidr_text, p.used AS prev_used
-                     FROM subnets s
-                     LEFT JOIN subnets p ON p.snapshot_id = %s AND p.subnet_id = s.subnet_id
-                    WHERE s.snapshot_id = %s
-                    ORDER BY s.region, s.vpc_id, s.cidr""",
-                (prev_id, snaps[0]["id"])).fetchall()
-    for r in rows:
-        usable = r["total"] - r["reserved"]
-        r["rate"] = r["used"] / usable * 100 if usable else 0
-        r["diff"] = None if r["prev_used"] is None else r["used"] - r["prev_used"]
-        r["mismatch"] = r["aws_available"] is not None and r["aws_available"] != r["free"]
-    totals = {k: sum(r[k] for r in rows) for k in ("total", "reserved", "used", "free")}
-    return templates.TemplateResponse(request, "index.html", {
-        "snap": snaps[0] if snaps else None, "last_try": last_try,
-        "rows": rows, "totals": totals,
-    })
+        # アカウントごとの直近の試行が失敗しているもの
+        failed = conn.execute("""
+            SELECT * FROM (
+                SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.account_name, sa.status,
+                       sa.message, sn.started_at
+                  FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id
+                 ORDER BY sa.account_id, sa.snapshot_id DESC) t
+             WHERE status = 'error' AND (%(a)s = '' OR account_id = %(a)s)
+             ORDER BY account_name""", {"a": account}).fetchall()
+        for r in rows:
+            usable = r["total"] - r["reserved"]
+            r["rate"] = r["used"] / usable * 100 if usable else 0
+            r["diff"] = None if r["prev_used"] is None else r["used"] - r["prev_used"]
+            r["mismatch"] = r["aws_available"] is not None and r["aws_available"] != r["free"]
+        totals = {k: sum(r[k] for r in rows) for k in ("total", "reserved", "used", "free")}
+        times = [r["finished_at"] for r in rows]
+        return render(request, "index.html", {
+            "rows": rows, "totals": totals, "last_try": last_try, "failed": failed,
+            "newest": max(times) if times else None, "oldest": min(times) if times else None,
+            "multi": len({r["account_id"] for r in rows}) > 1,
+        }, conn)
 
 
 @app.get("/subnet/{subnet_id}")
 def subnet_detail(request: Request, subnet_id: str):
     with db() as conn:
-        snaps = latest_two(conn)
-        if not snaps:
-            raise HTTPException(404, "まだデータがありません")
-        sub = conn.execute(
-            "SELECT *, cidr::text AS cidr_text FROM subnets WHERE snapshot_id=%s AND subnet_id=%s",
-            (snaps[0]["id"], subnet_id)).fetchone()
+        sub = conn.execute(RANKED + """
+            SELECT s.*, s.cidr::text AS cidr_text, l.finished_at
+              FROM ranked l
+              JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id
+             WHERE l.rn = 1 AND s.subnet_id = %s""", (subnet_id,)).fetchone()
         if not sub:
             raise HTTPException(404, "サブネットが見つかりません")
         used = conn.execute(
@@ -101,8 +151,12 @@ def subnet_detail(request: Request, subnet_id: str):
                       description, public_ip, eni_status
                  FROM ip_usage WHERE snapshot_id=%s AND subnet_id=%s
                 ORDER BY ip_usage.ip""",   # 別名 ip（文字列）ではなく inet 型の列で並べる
-            (snaps[0]["id"], subnet_id)).fetchall()
+            (sub["snapshot_id"], subnet_id)).fetchall()
+        ctx = build_subnet_view(sub, used)
+        return render(request, "subnet.html", ctx, conn)
 
+
+def build_subnet_view(sub, used):
     net = ipaddress.ip_network(sub["cidr_text"])
     used_map = {ipaddress.ip_address(u["ip"]): u for u in used}
     ranges = [{"start": str(a), "end": str(b), "count": c}
@@ -146,31 +200,31 @@ def subnet_detail(request: Request, subnet_id: str):
     rows = [{"label": grid[i]["start"], "cells": grid[i:i + cols]}
             for i in range(0, len(grid), cols)]
 
-    return templates.TemplateResponse(request, "subnet.html", {
-        "snap": snaps[0], "sub": sub, "used": used, "ranges": ranges, "rows": rows,
-        "cols": cols,
-        "block_prefix": block_prefix,
+    return {
+        "snap": {"finished_at": sub["finished_at"]}, "sub": sub, "used": used,
+        "ranges": ranges, "rows": rows, "cols": cols, "block_prefix": block_prefix,
         "rate": sub["used"] / (sub["total"] - sub["reserved"]) * 100,
-    })
+    }
 
 
 @app.get("/search")
 def search(request: Request, q: str = ""):
-    """IP または ENI ID / インスタンス ID / 説明の部分一致で探す"""
-    rows = []
+    """IP または ENI ID / インスタンス ID / 説明の部分一致で探す（選択中のアカウント内）"""
+    account, _ = selected_account(request)
     q = q.strip()
-    if q:
-        with db() as conn:
-            snaps = latest_two(conn)
-            if snaps:
-                rows = conn.execute(
-                    """SELECT host(u.ip) AS ip, u.subnet_id, u.eni_id, u.eni_type, u.kind,
-                              u.attached, u.description, u.public_ip,
-                              s.name AS subnet_name, s.cidr::text AS cidr_text
-                         FROM ip_usage u JOIN subnets s USING (snapshot_id, subnet_id)
-                        WHERE u.snapshot_id = %s
-                          AND (host(u.ip) LIKE %s OR u.eni_id ILIKE %s OR u.attached ILIKE %s
-                               OR u.description ILIKE %s OR u.public_ip LIKE %s)
-                        ORDER BY u.ip LIMIT 500""",
-                    (snaps[0]["id"], f"{q}%", f"%{q}%", f"%{q}%", f"%{q}%", f"{q}%")).fetchall()
-    return templates.TemplateResponse(request, "search.html", {"q": q, "rows": rows})
+    with db() as conn:
+        rows = []
+        if q:
+            rows = conn.execute(RANKED + """
+                SELECT host(u.ip) AS ip, u.subnet_id, u.eni_id, u.eni_type, u.kind,
+                       u.attached, u.description, u.public_ip,
+                       s.name AS subnet_name, s.cidr::text AS cidr_text, s.account_name
+                  FROM ranked l
+                  JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id
+                  JOIN ip_usage u ON u.snapshot_id = s.snapshot_id AND u.subnet_id = s.subnet_id
+                 WHERE l.rn = 1 AND (%(a)s = '' OR l.account_id = %(a)s)
+                   AND (host(u.ip) LIKE %(p)s OR u.eni_id ILIKE %(c)s OR u.attached ILIKE %(c)s
+                        OR u.description ILIKE %(c)s OR u.public_ip LIKE %(p)s)
+                 ORDER BY s.account_name, u.ip LIMIT 500""",
+                {"a": account, "p": f"{q}%", "c": f"%{q}%"}).fetchall()
+        return render(request, "search.html", {"q": q, "rows": rows}, conn)

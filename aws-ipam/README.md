@@ -23,7 +23,7 @@
 
 | URL | 内容 |
 |---|---|
-| `/` | サブネット一覧（使用率・使用中・前回比・空き）。使用率 80% 超は赤、AWS の空き数と集計がずれたら「要確認」 |
+| `/` | サブネット一覧（使用率・使用中・前回比・空き）。使用率 80% 超は赤、AWS の空き数と集計がずれたら「要確認」。ヘッダーのプルダウンでアカウントを切り替え（選択は Cookie に保存） |
 | `/subnet/<id>` | IP マップ（/22 以下は 1 マス 1 IP、それより大きいサブネットはブロック単位）、空き範囲、使用中 IP の一覧 |
 | `/search?q=` | IP・ENI ID・インスタンス ID/名・説明・パブリック IP で検索 |
 | `/healthz` | ヘルスチェック |
@@ -45,9 +45,34 @@ docker compose up -d --build
 docker compose run --rm collector python collector.py --once
 ```
 
-## AWS の認証情報
+## AWS の認証情報と複数アカウント
 
-collector に必要な権限は読み取りの4つだけです。
+collector は、実行環境の認証情報（EC2 のインスタンスプロファイル、SSM ハイブリッドノードの `[default]` など）を
+「入口」にして、`ASSUME_ROLES` に書いた各アカウントの作業用ロールへ AssumeRole し、アカウントごとに収集します。
+
+```
+実行環境のロール（sts:AssumeRole だけ）
+   ├─ AssumeRole ─▶ prod の ipam-reader ─▶ Describe*
+   ├─ AssumeRole ─▶ dev  の ipam-reader ─▶ Describe*
+   └─ AssumeRole ─▶ ...
+```
+
+```bash
+# /etc/ipam/ipam.env（Podman）または .env（Docker）
+ASSUME_ROLES=prod=arn:aws:iam::111111111111:role/ipam-reader,dev=arn:aws:iam::222222222222:role/ipam-reader
+```
+
+- `表示名=` は省略できます（その場合はアカウント ID を表示）
+- `ASSUME_ROLES` を設定しない場合は、従来どおり実行環境の認証情報のアカウントだけを収集します
+- 一部のアカウントで AssumeRole や収集に失敗しても、他のアカウントは保存します。
+  画面はアカウントごとに「最後に成功した収集」を表示し、失敗したアカウントは赤い帯で知らせます
+- 共有 VPC（RAM）で共有されたサブネットは、所有アカウントの側でだけ数えます（二重計上しない）
+
+### 各アカウントの作業用ロール
+
+既存の作業用ロールを使う場合は、次の 4 つの権限が含まれていれば追加は不要です。
+
+権限ポリシー:
 
 ```json
 {
@@ -61,10 +86,29 @@ collector に必要な権限は読み取りの4つだけです。
 }
 ```
 
-- **EC2 上で動かす（推奨）**: 上のポリシーを付けたインスタンスプロファイルを使います。
-  コンテナから IMDSv2 に届くように、メタデータの **ホップ制限を 2** にしてください。
+信頼ポリシー（実行環境のロールからの AssumeRole を許可）:
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": { "AWS": "arn:aws:iam::<実行環境のアカウントID>:role/<実行環境のロール名>" },
+    "Action": "sts:AssumeRole"
+  }]
+}
+```
+
+外部 ID を条件にしている場合は `ASSUME_ROLE_EXTERNAL_ID` に設定します。
+
+### 実行環境のロール
+
+収集先の各ロールに対する `sts:AssumeRole` があれば十分です（EC2 の Describe 権限は不要）。
+
+- **EC2 上で動かす**: コンテナから IMDSv2 に届くように、メタデータの **ホップ制限を 2** にしてください。
   `aws ec2 modify-instance-metadata-options --instance-id i-xxx --http-put-response-hop-limit 2`
-- **手元で動かす**: `docker-compose.yml` の collector にある `AWS_PROFILE` と `~/.aws` のマウントのコメントを外します。
+- **SSM ハイブリッドノードなど `~/.aws/credentials` を使う**: [quadlet/README-podman.md](quadlet/README-podman.md) を参照
+- **Docker で手元の `~/.aws` を使う**: `docker-compose.yml` の collector にある `AWS_PROFILE` と `~/.aws` のマウントのコメントを外します
 
 ## その他
 

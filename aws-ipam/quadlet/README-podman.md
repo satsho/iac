@@ -75,7 +75,8 @@ sudo systemctl restart ipam-web
 
 ## AWS の認証情報
 
-collector に必要なのは、`../README.md` にある Describe 系 4 つの権限だけです。
+必要な権限と複数アカウントの設定（`ASSUME_ROLES`）は `../README.md` を参照してください。
+ここでは、実行環境の認証情報をコンテナに渡す方法を説明します。
 
 - **SSM ハイブリッドアクティベーション済みのサーバ**: SSM Agent が `/root/.aws/credentials` の `[default]` に
   ロールの一時認証情報を書き込み、自動で更新し続けます。ロールに 4 つの権限を足せば、そのまま動きます。

@@ -1,0 +1,17 @@
+[Unit]
+Description=IPAM Web 画面
+Requires=ipam-db.service
+After=ipam-db.service
+
+[Container]
+ContainerName=ipam-web
+Image=localhost/ipam-app:latest
+Network=ipam.network
+PublishPort=8080:8000
+EnvironmentFile=/etc/ipam/ipam.env
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

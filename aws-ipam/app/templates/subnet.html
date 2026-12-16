@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ sub.name or sub.subnet_id }} - AWS IP 管理表{% endblock %}
+{% block body %}
+<div class="meta"><a href="/">一覧</a> ／ 最終更新：{{ snap.finished_at|jst }}</div>
+<h2 style="margin-top:0">{{ sub.name or "(名前なし)" }} <span class="muted">{{ sub.account_name }}{% if sub.account_name != sub.account_id %}（{{ sub.account_id }}）{% endif %}・{{ sub.subnet_id }}・{{ sub.cidr_text }}・{{ sub.az }}・{{ sub.vpc_name or sub.vpc_id }}</span></h2>
+
+<div class="cards">
+  <div class="card"><div class="v">{{ '%.1f'|format(rate) }}%</div><div class="l">使用率</div></div>
+  <div class="card"><div class="v">{{ sub.used }}</div><div class="l">使用中</div></div>
+  <div class="card"><div class="v">{{ sub.free }}</div><div class="l">空き</div></div>
+  <div class="card"><div class="v">{{ sub.reserved }}</div><div class="l">AWS予約</div></div>
+  <div class="card"><div class="v">{{ sub.aws_available if sub.aws_available is not none else '-' }}</div><div class="l">AWS上の空き数</div></div>
+</div>
+
+{% if rows %}
+<h2>IPマップ</h2>
+<style>
+  .grid { display: grid; grid-template-columns: auto repeat({{ cols }}, minmax(20px, 1fr)); gap: 2px;
+          max-width: {{ 34 * cols + 110 }}px; }
+  .rl { font-size: 11px; color: var(--mut); padding-right: 8px; display: flex; align-items: center;
+        justify-content: flex-end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .c { aspect-ratio: 1; border-radius: 2px; font-size: 9px; display: flex; align-items: center; justify-content: center;
+       color: #333; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .c.sel { outline: 2px solid #1f3864; outline-offset: -1px; }
+  #cellinfo { margin-top: 8px; padding: 8px 12px; background: #fff; border: 1px solid var(--bd); border-radius: 6px;
+              font-variant-numeric: tabular-nums; min-height: 1.6em; }
+  .c.used { background: var(--used); } .c.rsv { background: var(--rsv); } .c.free { background: var(--free); }
+  .c.part { background: #f9d7a0; }
+  .legend span { display: inline-block; width: 12px; height: 12px; border-radius: 2px; vertical-align: middle; margin: 0 4px 0 12px; }
+</style>
+{% if block_prefix %}
+<div class="meta legend">1マス = /{{ block_prefix }}（{{ 2 ** (32 - block_prefix) }}個）
+  <span style="background:var(--used)"></span>すべて使用中<span style="background:#f9d7a0"></span>一部使用中<span style="background:var(--free)"></span>使用なし
+  ／ 行頭はその行の開始IP、マスの数字はブロック先頭の第4オクテット</div>
+{% else %}
+<div class="meta legend"><span style="background:var(--used)"></span>使用中<span style="background:var(--free)"></span>空き<span style="background:var(--rsv)"></span>AWS予約
+  ／ 行頭はその行の開始IP、マスの数字は第4オクテット</div>
+{% endif %}
+<div class="wrap"><div class="grid">
+  {% for r in rows %}<div class="rl">{{ r.label }}</div>{% for g in r.cells %}<div class="c {{ g.state }}" title="{{ g.title }}" data-info="{{ g.title }}">{{ g.label }}</div>{% endfor %}{% endfor %}
+</div></div>
+<div id="cellinfo" class="muted">マスをクリック（タップ）すると詳細を表示します</div>
+<script>
+  document.querySelector('.grid').addEventListener('click', e => {
+    const c = e.target.closest('.c'); if (!c) return;
+    document.querySelectorAll('.c.sel').forEach(x => x.classList.remove('sel'));
+    c.classList.add('sel');
+    const box = document.getElementById('cellinfo');
+    box.textContent = c.dataset.info; box.classList.remove('muted');
+  });
+</script>
+{% endif %}
+
+<h2>空き範囲</h2>
+{% if ranges %}
+<table style="width:auto">
+  <thead><tr><th>開始IP</th><th>終了IP</th><th class="n">個数</th></tr></thead>
+  <tbody>{% for r in ranges %}<tr><td>{{ r.start }}</td><td>{{ r.end }}</td><td class="n">{{ r.count }}</td></tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="muted">空きはありません。</p>{% endif %}
+
+<h2>使用中IP（{{ used|length }}）</h2>
+<div class="wrap">
+<table>
+  <thead><tr><th>IP</th><th>ENI ID</th><th>ENI名</th><th>種別</th><th>割り当て</th><th>接続先</th><th>説明</th><th>パブリックIP</th><th>状態</th></tr></thead>
+  <tbody>
+  {% for u in used %}
+  <tr><td>{{ u.ip }}</td><td>{{ u.eni_id }}</td><td>{{ u.eni_name or '' }}</td><td>{{ u.eni_type }}</td><td>{{ u.kind }}</td>
+      <td>{{ u.attached or '' }}</td><td>{{ u.description or '' }}</td><td>{{ u.public_ip or '' }}</td><td>{{ u.eni_status }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% endblock %}

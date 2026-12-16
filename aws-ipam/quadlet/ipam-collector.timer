@@ -1,0 +1,10 @@
+[Unit]
+Description=IPAM 収集を毎時実行（認証情報が期限切れならスキップ）
+
+[Timer]
+OnCalendar=*-*-* *:05:00
+# サーバが止まっていて実行を逃したら、起動後すぐに実行する
+Persistent=true
+
+[Install]
+WantedBy=timers.target

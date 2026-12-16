@@ -1,0 +1,20 @@
+[Unit]
+Description=IPAM 収集（1回実行して終了。timer と path から起動）
+Requires=ipam-db.service
+After=ipam-db.service
+
+[Container]
+ContainerName=ipam-collector
+Image=localhost/ipam-app:latest
+Network=ipam.network
+EnvironmentFile=/etc/ipam/ipam.env
+# ExecStartPre が写した [default] だけの認証情報を読む
+Volume=/run/ipam/credentials:/aws/credentials:ro,Z
+Environment=AWS_SHARED_CREDENTIALS_FILE=/aws/credentials
+Exec=python collector.py --once
+
+[Service]
+Type=oneshot
+ExecStartPre=/opt/ipam/quadlet/ipam-export-aws-creds.sh
+TimeoutStartSec=15min
+# [Install] は書かない。起動は ipam-collector.timer と ipam-collector.path に任せる

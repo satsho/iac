@@ -1,0 +1,5 @@
+[Unit]
+Description=IPAM の PostgreSQL データ
+
+[Volume]
+VolumeName=ipam-db

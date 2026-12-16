@@ -1,0 +1,49 @@
+services:
+  db:
+    image: docker.io/library/postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ipam
+      POSTGRES_USER: ipam
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?.env に DB_PASSWORD を設定してください}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,Z
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ipam -d ipam"]
+      interval: 5s
+      retries: 10
+
+  web:
+    build: ./app
+    restart: unless-stopped
+    environment: &common
+      DATABASE_URL: postgresql://ipam:${DB_PASSWORD}@db:5432/ipam
+      TZ_NAME: ${TZ_NAME:-Asia/Tokyo}
+      BASIC_AUTH_USER: ${BASIC_AUTH_USER:-}
+      BASIC_AUTH_PASS: ${BASIC_AUTH_PASS:-}
+    ports:
+      - "${WEB_PORT:-8080}:8000"
+    depends_on:
+      db: { condition: service_healthy }
+
+  collector:
+    build: ./app
+    restart: unless-stopped
+    command: ["python", "collector.py"]
+    environment:
+      <<: *common
+      AWS_REGIONS: ${AWS_REGIONS:-ap-northeast-1}
+      AWS_DEFAULT_REGION: ${AWS_DEFAULT_REGION:-ap-northeast-1}
+      RUN_AT: ${RUN_AT:-03:00}
+      RETENTION_DAYS: ${RETENTION_DAYS:-30}
+      # EC2 のインスタンスプロファイルを使う場合は何も設定しない（推奨）
+      # 手元の ~/.aws を使う場合は下の AWS_PROFILE と volumes のコメントを外す
+      # AWS_PROFILE: ${AWS_PROFILE:-default}
+    # volumes:
+    #   - ~/.aws:/home/app/.aws:ro
+    depends_on:
+      db: { condition: service_healthy }
+
+volumes:
+  pgdata:

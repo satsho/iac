@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<div class="meta"><a href="/">一覧</a> ／ 「{{ q }}」の検索結果 {{ rows|length }} 件{% if rows|length == 500 %}（上限500件）{% endif %}</div>
+{% if rows %}
+<div class="wrap">
+<table>
+  <thead><tr><th>IP</th><th>サブネット</th><th>CIDR</th><th>ENI ID</th><th>種別</th><th>割り当て</th><th>接続先</th><th>説明</th><th>パブリックIP</th></tr></thead>
+  <tbody>
+  {% for u in rows %}
+  <tr><td>{{ u.ip }}</td><td><a href="/subnet/{{ u.subnet_id }}">{{ u.subnet_name or u.subnet_id }}</a></td><td>{{ u.cidr_text }}</td>
+      <td>{{ u.eni_id }}</td><td>{{ u.eni_type }}</td><td>{{ u.kind }}</td><td>{{ u.attached or '' }}</td>
+      <td>{{ u.description or '' }}</td><td>{{ u.public_ip or '' }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+{% elif q %}<p class="muted">使用中のIPに一致するものはありません（空きIPは検索対象外です）。</p>{% endif %}
+{% endblock %}

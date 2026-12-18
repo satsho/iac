@@ -1,0 +1,17 @@
+# Keycloakのトークンに載ってくるgroups(ADのグループ名)をArgo CDのロールに対応付ける
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-rbac-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-rbac-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # どのグループにも入っていないユーザーは何もできない
+  policy.default: ""
+  # RBACの判定にトークンのgroupsクレームを使う
+  scopes: "[groups]"
+  policy.csv: |
+    g, ArgoCD-Admins, role:admin
+    g, ArgoCD-Readonly, role:readonly

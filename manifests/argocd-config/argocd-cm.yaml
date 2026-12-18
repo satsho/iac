@@ -1,0 +1,22 @@
+# Argo CD本体の設定。Argo CD自体はAnsibleで公式install.yamlから入れているが、
+# この設定だけはGitOpsで管理する。
+# ラベル app.kubernetes.io/part-of: argocd が無いとArgo CDが読み込まないので消さないこと。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: argocd-cm
+  namespace: argocd
+  labels:
+    app.kubernetes.io/name: argocd-cm
+    app.kubernetes.io/part-of: argocd
+data:
+  # 外部から見たArgo CDのURL。OIDCのリダイレクトURI(/auth/callback)の組み立てに使われる
+  url: https://argocd.focus4.net
+  oidc.config: |
+    name: Keycloak
+    issuer: https://keycloak.focus4.net/realms/home
+    clientID: argocd
+    # 実際の値はargocd-secretのキー oidc.keycloak.clientSecret に手動で入れる
+    # (公開リポジトリにシークレットを置かないため)
+    clientSecret: $oidc.keycloak.clientSecret
+    requestedScopes: ["openid", "profile", "email", "groups"]

@@ -1,0 +1,24 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-config
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/satsho/iac.git
+    targetRevision: main
+    path: manifests/argocd-config
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+  syncPolicy:
+    automated:
+      # Argo CD自身の設定なので、誤ってファイルを消しても設定ごと消えないようにpruneはしない
+      prune: false
+      selfHeal: true
+    syncOptions:
+      # argocd-cmにはinstall.yaml由来の既定値(resource.exclusions等)が入っている。
+      # Server-Side Applyにすると、このリポジトリに書いたキー(url, oidc.config等)だけを
+      # 管理し、既定値は消さずに残せる(Ansibleで再インストールしても衝突しない)。
+      - ServerSideApply=true

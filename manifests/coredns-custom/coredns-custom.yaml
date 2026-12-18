@@ -1,0 +1,17 @@
+# k3sのCoreDNSにADのゾーン(ad.focus4.net)の転送先を追加する。
+# corednsのConfigMap本体はk3sが管理しており編集すると上書きされるため、
+# k3sが読み込む追加設定(coredns-custom の *.server)として置く。
+# KeycloakのPodが dc01.ad.focus4.net を名前解決するのに使う。
+# ad.focus4.net 以外の名前は従来どおり /etc/resolv.conf 経由で解決される。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns-custom
+  namespace: kube-system
+data:
+  ad.server: |
+    ad.focus4.net:53 {
+      errors
+      cache 30
+      forward . 192.168.1.11
+    }

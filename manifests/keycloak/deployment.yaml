@@ -47,9 +47,17 @@ spec:
               value: xforwarded
             - name: KC_HOSTNAME
               value: keycloak.focus4.net
+            # ADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するため、AD CSの
+            # ルートCA証明書(ad-DC01-CA、公開鍵のみ)を信頼させる。
+            # 中身はad-root-ca-configmap.yaml参照。
+            - name: KC_TRUSTSTORE_PATHS
+              value: /opt/keycloak/conf/truststores/ad-root-ca.pem
           volumeMounts:
             - name: keycloak-data
               mountPath: /opt/keycloak/data
+            - name: ad-root-ca
+              mountPath: /opt/keycloak/conf/truststores
+              readOnly: true
           ports:
             - containerPort: 8080
           readinessProbe:
@@ -61,3 +69,6 @@ spec:
         - name: keycloak-data
           persistentVolumeClaim:
             claimName: keycloak-data
+        - name: ad-root-ca
+          configMap:
+            name: ad-root-ca

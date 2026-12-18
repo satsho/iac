@@ -1,0 +1,19 @@
+# AD CS(ad.focus4.net)のルートCA証明書 ad-DC01-CA。
+# 公開鍵を含む証明書だけで秘密鍵は含まないため、公開リポジトリに置いてよい。
+# KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するのに使う。
+#
+# 証明書の部分は、rancher上で次のコマンドで生成したものに置き換えること
+# (subjectとissuerが両方ともCN=ad-DC01-CAになっていることを確認済みのファイル):
+#   kubectl -n keycloak create configmap ad-root-ca \
+#     --from-file=ad-root-ca.pem=ad-root-ca.pem --dry-run=client -o yaml
+# CAを作り直したとき(またはCA証明書の有効期限の前)は、ここを更新する。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ad-root-ca
+  namespace: keycloak
+data:
+  ad-root-ca.pem: |
+    -----BEGIN CERTIFICATE-----
+    <ad-root-ca.pem の中身をここに貼る>
+    -----END CERTIFICATE-----

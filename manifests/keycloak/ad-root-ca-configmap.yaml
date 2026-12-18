@@ -1,12 +1,8 @@
-# AD CS(ad.focus4.net)のルートCA証明書 ad-DC01-CA。
+# AD CS(ad.focus4.net)のルートCA証明書 ad-DC01-CA(有効期限 2031-12-18)。
 # 公開鍵を含む証明書だけで秘密鍵は含まないため、公開リポジトリに置いてよい。
-# KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するのに使う。
-#
-# 証明書の部分は、rancher上で次のコマンドで生成したものに置き換えること
-# (subjectとissuerが両方ともCN=ad-DC01-CAになっていることを確認済みのファイル):
-#   kubectl -n keycloak create configmap ad-root-ca \
-#     --from-file=ad-root-ca.pem=ad-root-ca.pem --dry-run=client -o yaml
-# CAを作り直したとき(またはCA証明書の有効期限の前)は、ここを更新する。
+# KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するのに使う
+# (deployment.yamlのKC_TRUSTSTORE_PATHS参照)。
+# CAを作り直したとき、または有効期限の前に更新すること。
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -15,5 +11,34 @@ metadata:
 data:
   ad-root-ca.pem: |
     -----BEGIN CERTIFICATE-----
-    <ad-root-ca.pem の中身をここに貼る>
+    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
+    sIlHOlFcutV6LUym6Ke5E4OrYWZ27nHklWGO
     -----END CERTIFICATE-----

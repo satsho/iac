@@ -8,6 +8,8 @@
 #   kubectl create namespace gitlab
 #   kubectl create secret generic gitlab-root-password -n gitlab \
 #     --from-literal=password='<任意のパスワード>'
+#   kubectl create secret generic gitlab-oidc -n gitlab \
+#     --from-literal=client-secret='<Keycloakのクライアントシークレット>'
 #
 # タグは latest 固定(gitlab/gitlab-ceには安定したバージョン番号タグが
 # 常に揃っているとは限らないため)。初回起動後に実際に入ったバージョンを
@@ -41,6 +43,11 @@ spec:
                 secretKeyRef:
                   name: gitlab-root-password
                   key: password
+            - name: GITLAB_OIDC_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: gitlab-oidc
+                  key: client-secret
             # TraefikがTLSを終端し内部へは平文HTTPで転送するため、GitLab自身の
             # nginxにHTTPS終端・HTTPSリダイレクトをさせない(ArgoCDの--insecureと
             # 同じ理由。無限リダイレクトループになる)。
@@ -60,6 +67,28 @@ spec:
                 puma['worker_processes'] = 0
                 prometheus_monitoring['enable'] = false
                 sidekiq['max_concurrency'] = 10
+                gitlab_rails['omniauth_enabled'] = true
+                gitlab_rails['omniauth_allow_single_sign_on'] = ['openid_connect']
+                gitlab_rails['omniauth_block_auto_created_users'] = false
+                gitlab_rails['omniauth_providers'] = [{
+                  name: 'openid_connect',
+                  label: 'Keycloak',
+                  args: {
+                    name: 'openid_connect',
+                    scope: ['openid', 'profile', 'email'],
+                    response_type: 'code',
+                    issuer: 'https://keycloak.focus4.net/realms/home',
+                    discovery: true,
+                    client_auth_method: 'query',
+                    uid_field: 'preferred_username',
+                    pkce: true,
+                    client_options: {
+                      identifier: 'gitlab',
+                      secret: ENV['GITLAB_OIDC_SECRET'],
+                      redirect_uri: 'https://gitlab.focus4.net/users/auth/openid_connect/callback'
+                    }
+                  }
+                }]
           ports:
             - name: http
               containerPort: 80

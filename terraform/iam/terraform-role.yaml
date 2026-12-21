@@ -51,7 +51,7 @@ Parameters:
 
   HomeServerRoleArn:
     Type: String
-    Default: ''
+    Default: arn:aws:iam::563613886922:role/iac-poc-ssm-hybrid-activation
     Description: >
       ARN of the IAM role used by the home server's SSM Hybrid Activation.
       When set, GitLab CI jobs on the home k3s runner can AssumeRole into this role

@@ -1,0 +1,57 @@
+# AWS用のGitLab Runner。タグ aws のジョブだけを実行する。
+# GitLab側で「Protected」にして作成し、保護ブランチ(main)のジョブしか受け付けない。
+# ジョブPodにはSSM Hybrid Activationの一時クレデンシャルと、
+# 作業用ロールへAssumeRoleするプロファイル(AWS_PROFILE=ci)を渡す。
+#
+# 認証トークンは事前に手動で登録しておく:
+#   kubectl create namespace gitlab-runner-aws
+#   kubectl -n gitlab-runner-aws create secret generic gitlab-runner-token \
+#     --from-literal=runner-registration-token='' --from-literal=runner-token='glrt-...'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-runner-aws
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.gitlab.io
+    chart: gitlab-runner
+    targetRevision: 0.90.0
+    helm:
+      releaseName: gitlab-runner-aws
+      valuesObject:
+        gitlabUrl: https://gitlab.focus4.net/
+        concurrent: 1
+        rbac:
+          create: true
+        runners:
+          secret: gitlab-runner-token
+          config: |
+            [[runners]]
+              environment = [
+                "AWS_SHARED_CREDENTIALS_FILE=/aws/credentials",
+                "AWS_CONFIG_FILE=/aws-config/config",
+                "AWS_PROFILE=ci",
+                "AWS_SDK_LOAD_CONFIG=1",
+              ]
+              [runners.kubernetes]
+                namespace = "gitlab-runner-aws"
+                image = "alpine:3.20"
+                [[runners.kubernetes.volumes.secret]]
+                  name = "aws-ambient-credentials"
+                  mount_path = "/aws"
+                  read_only = true
+                [[runners.kubernetes.volumes.config_map]]
+                  name = "aws-ci-profile"
+                  mount_path = "/aws-config"
+                  read_only = true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitlab-runner-aws
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

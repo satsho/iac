@@ -1,0 +1,44 @@
+# lint用のGitLab Runner(Kubernetes executor)。AWS認証情報は持たない。
+# タグ lint のジョブだけを実行する。MRのブランチでも動く。
+#
+# Runnerの認証トークンは公開リポジトリに置かないため、GitLabの画面で
+# プロジェクトRunnerを作成(タグ: lint)して得た glrt-... を、事前に手動で登録しておく:
+#   kubectl create namespace gitlab-runner
+#   kubectl -n gitlab-runner create secret generic gitlab-runner-token \
+#     --from-literal=runner-registration-token='' --from-literal=runner-token='glrt-...'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-runner
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://charts.gitlab.io
+    chart: gitlab-runner
+    targetRevision: 0.90.0
+    helm:
+      releaseName: gitlab-runner
+      valuesObject:
+        gitlabUrl: https://gitlab.focus4.net/
+        concurrent: 4
+        rbac:
+          create: true
+        runners:
+          secret: gitlab-runner-token
+          config: |
+            [[runners]]
+              [runners.kubernetes]
+                namespace = "gitlab-runner"
+                image = "alpine:3.20"
+                cpu_request = "100m"
+                memory_request = "256Mi"
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitlab-runner
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

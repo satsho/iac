@@ -49,6 +49,17 @@ Parameters:
     Type: String
     Default: ap-northeast-1
 
+  HomeServerRoleArn:
+    Type: String
+    Default: ''
+    Description: >
+      ARN of the IAM role used by the home server's SSM Hybrid Activation.
+      When set, GitLab CI jobs on the home k3s runner can AssumeRole into this role
+      with the SSM-issued temporary credentials. Leave empty to disable.
+
+Conditions:
+  HasHomeServerRole: !Not [!Equals [!Ref HomeServerRoleArn, '']]
+
 Resources:
   TerraformRole:
     Type: AWS::IAM::Role
@@ -68,6 +79,15 @@ Resources:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
               StringLike:
                 token.actions.githubusercontent.com:sub: !Sub 'repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepo}@${GitHubRepoId}:environment:${GitHubEnvironment}'
+          # 自宅k3sのGitLab Runner(AWS用)から、SSM Hybrid Activationの一時クレデンシャルで
+          # AssumeRoleする経路。HomeServerRoleArnが空なら追加しない。
+          - !If
+            - HasHomeServerRole
+            - Effect: Allow
+              Principal:
+                AWS: !Ref HomeServerRoleArn
+              Action: sts:AssumeRole
+            - !Ref AWS::NoValue
       Policies:
         - PolicyName: terraform-infra-permissions
           PolicyDocument:

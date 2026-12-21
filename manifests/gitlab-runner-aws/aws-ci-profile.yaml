@@ -1,0 +1,19 @@
+# ジョブ内でAWS_PROFILE=ciを指定すると、AWS CLI/SDK(Terraform・Packer含む)が
+# [default](SSM Hybrid Activationの一時クレデンシャル)を元に、
+# 作業用ロールへ自動でAssumeRoleする。ロールの信頼ポリシーは
+# terraform/iam/terraform-role.yamlのHomeServerRoleArnで許可する。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: aws-ci-profile
+  namespace: gitlab-runner-aws
+data:
+  config: |
+    [default]
+    region = ap-northeast-1
+
+    [profile ci]
+    role_arn = arn:aws:iam::563613886922:role/github-actions-terraform
+    source_profile = default
+    role_session_name = gitlab-ci
+    region = ap-northeast-1

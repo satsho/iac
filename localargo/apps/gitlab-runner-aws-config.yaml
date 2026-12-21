@@ -1,0 +1,21 @@
+# AWS用Runnerが使う認証情報の同期CronJobとAWSプロファイル。
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gitlab-runner-aws-config
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://gitlab.focus4.net/root/iac.git
+    targetRevision: main
+    path: manifests/gitlab-runner-aws
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: gitlab-runner-aws
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

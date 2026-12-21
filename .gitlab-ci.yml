@@ -1,0 +1,174 @@
+# GitHub Actions(.github/workflows/)からの移行版。
+#
+# Runnerは自宅k3sの2種類(localargo/apps/gitlab-runner*.yaml):
+#   tags: [lint] … AWS認証情報なし。MRでも動く
+#   tags: [aws]  … SSM Hybrid Activationの一時クレデンシャル + AWS_PROFILE=ci で
+#                  github-actions-terraform ロールにAssumeRoleする。保護ブランチ(main)のみ
+#
+# 手動実行するジョブ(GitHubのworkflow_dispatch相当)は、
+# 「Build」→「Pipelines」→「New pipeline」で main を選び、下の変数を選んで実行する。
+
+stages:
+  - lint
+  - aws
+
+variables:
+  TF_VERSION: "1.10.5"
+  PACKER_VERSION: "1.11.2"
+  RUN:
+    value: "none"
+    options: ["none", "terraform", "packer", "aws-auth-test"]
+    description: "手動実行するジョブ(New pipelineから実行するときに選ぶ)"
+  TF_ENV:
+    value: "dns"
+    options: ["dns", "patch-mgmt", "timed-release"]
+    description: "RUN=terraform のときの対象環境"
+  TF_ACTION:
+    value: "plan"
+    options: ["plan", "apply", "destroy"]
+    description: "RUN=terraform のときの操作"
+
+# ---------------------------------------------------------------- lint
+# static-checks.yml 相当。MRと、mainへのpushで対象パスが変わったときに動く。
+.lint:
+  stage: lint
+  tags: [lint]
+  rules:
+    - if: $RUN != "none"
+      when: never
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+      changes: &lint_paths
+        - terraform/**/*
+        - packer/**/*
+        - ansible/**/*
+        - manifests/**/*
+        - localargo/**/*
+        - .gitlab-ci.yml
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      changes: *lint_paths
+
+terraform-lint:
+  extends: .lint
+  image:
+    name: hashicorp/terraform:$TF_VERSION
+    entrypoint: [""]
+  script:
+    - terraform fmt -check -recursive -diff terraform
+    - for d in terraform/environments/dns terraform/environments/patch-mgmt; do
+        (cd "$d" && terraform init -backend=false -input=false && terraform validate);
+      done
+
+tflint:
+  extends: .lint
+  image:
+    name: ghcr.io/terraform-linters/tflint:latest
+    entrypoint: [""]
+  script:
+    - cd terraform && tflint --recursive
+
+checkov:
+  extends: .lint
+  image:
+    name: bridgecrew/checkov:latest
+    entrypoint: [""]
+  # トライアル段階で意図的にゆるい設定が残っているため、レポートのみ(soft fail)。
+  script:
+    - checkov -d . --quiet --soft-fail
+
+ansible-lint:
+  extends: .lint
+  image: python:3.12
+  script:
+    - pip install --quiet ansible-lint
+    - cd ansible && ansible-lint playbook.yml patch-mgmt/site.yml patch-mgmt/destroy.yml
+
+packer-lint:
+  extends: .lint
+  image:
+    name: hashicorp/packer:$PACKER_VERSION
+    entrypoint: [""]
+  script:
+    - cd packer
+    - packer fmt -check .
+    - packer init al2023-nginx.pkr.hcl
+    - packer validate al2023-nginx.pkr.hcl
+
+manifests-lint:
+  extends: .lint
+  image:
+    name: ghcr.io/yannh/kubeconform:latest-alpine
+    entrypoint: [""]
+  # ArgoCD ApplicationのようなCRDはスキーマが無いのでスキップし、組み込みリソースのみ検証する。
+  script:
+    - /kubeconform -strict -ignore-missing-schemas -summary manifests localargo
+
+# ---------------------------------------------------------------- aws
+.aws:
+  stage: aws
+  tags: [aws]
+
+# cfn-role-deploy.yml 相当。mainでロール定義が変わったら自動でデプロイする。
+cfn-role-deploy:
+  extends: .aws
+  image:
+    name: amazon/aws-cli:latest
+    entrypoint: [""]
+  rules:
+    - if: $RUN != "none"
+      when: never
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "push"
+      changes:
+        - terraform/iam/terraform-role.yaml
+  script:
+    - aws sts get-caller-identity
+    - aws cloudformation deploy
+        --template-file terraform/iam/terraform-role.yaml
+        --stack-name iac-terraform-role
+        --capabilities CAPABILITY_NAMED_IAM
+
+# aws-auth-test.yml 相当。
+aws-auth-test:
+  extends: .aws
+  image:
+    name: amazon/aws-cli:latest
+    entrypoint: [""]
+  rules:
+    - if: $RUN == "aws-auth-test" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - aws sts get-caller-identity --profile default   # 自宅サーバのSSMロール
+    - aws sts get-caller-identity                     # AssumeRole後(github-actions-terraform)
+
+# terraform-dns / terraform-patch-mgmt / terraform-timed-release.yml 相当。
+# TF_VAR_tailscale_home_ip と TF_VAR_notification_email は、GitLabの
+# 「Settings」→「CI/CD」→「Variables」に設定しておく(GitHubのVariables相当)。
+terraform:
+  extends: .aws
+  image:
+    name: hashicorp/terraform:$TF_VERSION
+    entrypoint: [""]
+  rules:
+    - if: $RUN == "terraform" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - cd "terraform/environments/$TF_ENV"
+    - terraform init -input=false
+    - if [ "$TF_ACTION" = "destroy" ]; then
+        terraform plan -destroy -out=tfplan;
+      else
+        terraform plan -out=tfplan;
+      fi
+    - if [ "$TF_ACTION" = "apply" ] || [ "$TF_ACTION" = "destroy" ]; then
+        terraform apply -auto-approve tfplan;
+      fi
+
+# packer-build.yml 相当。
+packer-build:
+  extends: .aws
+  image:
+    name: hashicorp/packer:$PACKER_VERSION
+    entrypoint: [""]
+  rules:
+    - if: $RUN == "packer" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - cd packer
+    - packer init al2023-nginx.pkr.hcl
+    - packer build al2023-nginx.pkr.hcl

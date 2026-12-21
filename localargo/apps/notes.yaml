@@ -6,7 +6,7 @@ metadata:
 spec:
   project: default
   source:
-    repoURL: https://github.com/satsho/iac.git
+    repoURL: https://gitlab.focus4.net/root/iac.git
     targetRevision: main
     path: manifests/notes
   destination:

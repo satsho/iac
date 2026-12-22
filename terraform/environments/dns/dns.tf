@@ -80,3 +80,12 @@ resource "aws_route53_record" "gitlab_tailscale" {
   ttl     = 300
   records = [var.tailscale_home_ip]
 }
+
+# Vault(UIとAPI)も同じホスト上のGatewayで受ける。
+resource "aws_route53_record" "vault_tailscale" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = "vault.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [var.tailscale_home_ip]
+}

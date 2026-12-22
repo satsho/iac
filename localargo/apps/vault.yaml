@@ -1,0 +1,47 @@
+# HashiCorp Vault(シングルノード、ファイルストレージ)。
+# TLSはTraefik(Gateway)で終端するので、Vault自体はHTTPで待ち受ける
+# (他のアプリと同じ構成。ルートは manifests/gateway/httproute-vault.yaml)。
+#
+# 起動しただけでは「未初期化・封印(sealed)」の状態で、Podは Ready にならない。
+# 初回だけ手動で初期化し、そのあと再起動のたびに開封(unseal)する:
+#   kubectl -n vault exec -it vault-0 -- vault operator init -key-shares=5 -key-threshold=3
+#   kubectl -n vault exec -it vault-0 -- vault operator unseal   # 3回、別々のキーで
+# 出てきた Unseal Key と Initial Root Token は Git に置かず、パスワードマネージャーで保管する。
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: vault
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://helm.releases.hashicorp.com
+    chart: vault
+    targetRevision: 0.34.0
+    helm:
+      releaseName: vault
+      valuesObject:
+        # Vault Agentのサイドカー注入は使わない(秘密情報の受け渡しは後でExternal Secrets Operatorで行う)
+        injector:
+          enabled: false
+        server:
+          standalone:
+            enabled: true
+          dataStorage:
+            enabled: true
+            size: 2Gi
+        ui:
+          enabled: true
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: vault
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    # Istioのサイドカーを入れない(Vaultの通信やunsealの邪魔をしないように)
+    managedNamespaceMetadata:
+      labels:
+        istio-injection: disabled

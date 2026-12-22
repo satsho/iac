@@ -12,6 +12,7 @@ spec:
     - argocd.focus4.net
     - notes.focus4.net
     - gitlab.focus4.net
+    - vault.focus4.net
   issuerRef:
     name: letsencrypt-route53
     kind: ClusterIssuer

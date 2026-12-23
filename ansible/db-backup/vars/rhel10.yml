@@ -12,6 +12,7 @@ mysql_conf_dropin: /etc/my.cnf.d/zz-db-backup.cnf
 mysql_socket: /var/lib/mysql/mysql.sock
 percona_baseurl: https://repo.percona.com/pxb-84-lts/yum/release/{{ ansible_facts['distribution_major_version'] }}/RPMS/$basearch
 percona_gpg_key: https://repo.percona.com/yum/PERCONA-PACKAGING-KEY
+percona_gpg_key_id: 8507efa5
 # データディレクトリの外にある設定ファイル。フルと一緒に保存する(PostgreSQLは中にある)
 backup_config_paths:
   postgresql: ""

@@ -3,10 +3,18 @@
 # リリースを10.2等に固定したホストではURLが存在しないものになる
 - name: Enable the Percona repository for XtraBackup
   block:
-    - name: Import the Percona GPG key
-      ansible.builtin.rpm_key:
-        key: "{{ percona_gpg_key }}"
-        state: present
+    # rpm_keyモジュールは使わない。導入済みの鍵をすべてgpgで読むため、RHEL 10.1以降にある
+    # 新しい形式(v6)の鍵で失敗する(ansible-core 2.16で確認)
+    - name: Read the imported GPG keys  # noqa: command-instead-of-module
+      ansible.builtin.command: rpm -q gpg-pubkey --qf '%{version}\n'
+      register: rpm_gpg_keys
+      changed_when: false
+      failed_when: false
+
+    - name: Import the Percona GPG key  # noqa: command-instead-of-module
+      ansible.builtin.command: rpm --import "{{ percona_gpg_key }}"
+      when: percona_gpg_key_id not in rpm_gpg_keys.stdout
+      changed_when: true
 
     - name: Add the XtraBackup repository
       ansible.builtin.yum_repository:

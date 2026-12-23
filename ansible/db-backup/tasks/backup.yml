@@ -65,6 +65,21 @@
     dest: /etc/db-backup/db-backup.conf
     mode: "0640"
 
+# /root/.aws/credentials はSSM Agent(Hybrid Activation)が書き換えるので、専用のファイルに置く
+- name: Install the S3 access key
+  ansible.builtin.template:
+    src: s3-credentials.j2
+    dest: /etc/db-backup/s3-credentials
+    mode: "0600"
+  when: backup_s3_access_key | length > 0
+  no_log: true
+
+- name: Remove the S3 access key when it is not used
+  ansible.builtin.file:
+    path: /etc/db-backup/s3-credentials
+    state: absent
+  when: backup_s3_access_key | length == 0
+
 - name: Install the logrotate configuration
   ansible.builtin.template:
     src: logrotate.j2

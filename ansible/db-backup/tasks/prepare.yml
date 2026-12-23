@@ -1,0 +1,46 @@
+---
+# 秘密の値(ansible-vaultで暗号化したファイル)。DBごとに変えるなら secrets-<DB>.yml に書く
+- name: Load the secrets
+  ansible.builtin.include_vars: "{{ item }}"
+  loop: "{{ ['secrets.yml', 'secrets-' ~ engine ~ '.yml'] | map('regex_replace', '^', playbook_dir ~ '/') | select('file') }}"
+  loop_control:
+    label: "{{ item | basename }}"
+  no_log: true
+
+- name: Check the operating system and the device
+  ansible.builtin.assert:
+    that:
+      - ansible_facts['os_family'] == 'RedHat'
+      - ansible_facts['distribution_major_version'] == '10'
+      - backup_device | length > 0
+      - backup_transfer_method in ['none', 's3', 'sftp']
+    fail_msg: 対応するOSはRHEL 10だけです。backup_device と backup_transfer_method を確認してください
+
+- name: Check the S3 settings
+  ansible.builtin.assert:
+    that:
+      - backup_s3_bucket | length > 0
+      - backup_s3_endpoint_url.startswith('https://') or (backup_s3_allow_http | bool and backup_s3_endpoint_url.startswith('http://'))
+      - backup_s3_access_key | length > 0
+      - backup_s3_secret_key | length > 0
+    fail_msg: backup_s3_* を確認してください。backup_s3_endpoint_url は https:// にしてください
+  when: backup_transfer_method == 's3'
+
+- name: Check the SFTP settings
+  ansible.builtin.assert:
+    that:
+      - backup_sftp_host | length > 0
+      - backup_sftp_user | length > 0
+      - backup_sftp_private_key | length > 0
+      - backup_sftp_host_key | length > 0
+    fail_msg: backup_sftp_* を確認してください
+  when: backup_transfer_method == 'sftp'
+
+- name: Install the common packages
+  ansible.builtin.package:
+    name: "{{ backup_packages + backup_transfer_packages[backup_transfer_method] }}"
+    state: present
+    update_cache: true
+
+- name: Prepare the backup volume
+  ansible.builtin.import_tasks: storage.yml

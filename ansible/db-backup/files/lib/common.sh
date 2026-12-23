@@ -109,7 +109,6 @@ preflight() {
   # 専用領域が外れたまま、OSのディスクに書き込むのを防ぐ
   mountpoint -q "$BACKUP_ROOT" || fail "$BACKUP_ROOT is not mounted"
   [[ -d $FULL_DIR && -d $LOGS_DIR ]] || fail "$FULL_DIR or $LOGS_DIR does not exist"
-  [[ -n $S3_BUCKET ]] || fail "S3_BUCKET is empty"
   check_ownership
 }
 

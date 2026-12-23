@@ -1,43 +1,54 @@
 # shellcheck shell=bash
-# S3への転送
+# 転送の共通部分。何を送るかを決める。どう送るかは transfer-<方式>.sh
 #
-#   s3://<bucket>/<prefix>/full/<engine>/<host>/<取得時刻>/...
-#   s3://<bucket>/<prefix>/log/<engine>/<host>/<系列ID>/...
+#   <prefix>/full/<engine>/<host>/<取得時刻>/...
+#   <prefix>/log/<engine>/<host>/<系列ID>/...
 #
-# 送信済みの印(.sent)はローカルに置く。印の無いものは次回の実行で送り直す。
-# 必要なS3の権限は s3:PutObject だけ(一覧も削除もしない)。
+# 新しい方式を足すときは、transfer-<方式>.sh に次の関数を1つ書く。
+#   send_dir <手元のディレクトリ> <転送先のパス>
+#     直下のファイルをすべて送る。同じ名前があれば上書きし、1つでも送れなければ失敗を返す。
+#
+# 送信済みの印(.sent)は手元に置く。印の無いものは次回の実行で送り直す。
 
-s3_upload_dir() {
-  local -a opts=(--recursive --only-show-errors)
-  if [[ -n $S3_STORAGE_CLASS ]]; then opts+=(--storage-class "$S3_STORAGE_CLASS"); fi
-  if [[ -n $S3_KMS_KEY_ID ]]; then opts+=(--sse aws:kms --sse-kms-key-id "$S3_KMS_KEY_ID"); fi
-  with_retry aws s3 cp "$1" "$2" "${opts[@]}" "${@:3}"
+STAGING="${ENGINE_DIR:?}/.staging"
+
+remote_path() {
+  echo "${TRANSFER_PREFIX:+$TRANSFER_PREFIX/}$1/$ENGINE/$BACKUP_HOST"
 }
 
-s3_url() {
-  echo "s3://$S3_BUCKET/${S3_PREFIX:+$S3_PREFIX/}$1/$ENGINE/$BACKUP_HOST"
+# send_files <手元のディレクトリ> <転送先のパス> <ファイル名...>
+# 送るものだけをハードリンクで集めて、まとめて送る
+send_files() {
+  local src=$1 dest=$2 name
+  shift 2
+  rm -rf "${STAGING:?}"
+  mkdir "$STAGING"
+  for name in "$@"; do ln "$src/$name" "$STAGING/"; done
+  send_dir "$STAGING" "$dest"
+  rm -rf "${STAGING:?}"
 }
 
 transfer_full() {
-  local id dir url sent=0
+  local id dir dest sent=0
+  local -a files
   for id in $(list_fulls); do
     dir="$FULL_DIR/$id"
     [[ -e $dir/.sent ]] && continue
-    url="$(s3_url full)/$id"
-    # SHA256SUMSは最後に送る。S3側にこれがあれば、そのフルは全ファイルそろっている
-    s3_upload_dir "$dir" "$url" --exclude SHA256SUMS
-    s3_upload_dir "$dir" "$url" --exclude '*' --include SHA256SUMS
+    dest="$(remote_path full)/$id"
+    mapfile -t files < <(find "$dir" -maxdepth 1 -type f ! -name '.*' ! -name SHA256SUMS -printf '%f\n' | sort)
+    # SHA256SUMSは最後に送る。転送先にこれがあれば、そのフルは全ファイルそろっている
+    send_files "$dir" "$dest" "${files[@]}"
+    send_files "$dir" "$dest" SHA256SUMS
     touch "$dir/.sent"
     sent=$((sent + 1))
-    log INFO - "id=$id url=$url"
+    log INFO - "id=$id method=$TRANSFER_METHOD dest=$dest"
   done
   [[ $sent -gt 0 ]] || log INFO - "nothing to send"
 }
 
 transfer_log() {
-  local series name staging sent=0
+  local series name sent=0
   local -a unsent
-  staging="${ENGINE_DIR:?}/.staging"
   # shellcheck disable=SC2044  # 名前は数字かUUIDだけ
   for series in $(find "$LOGS_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n'); do
     mkdir -p "$LOGS_DIR/$series/.sent"
@@ -45,14 +56,8 @@ transfer_log() {
       <(find "$LOGS_DIR/$series" -maxdepth 1 -type f ! -name '.*' -printf '%f\n' | sort) \
       <(find "$LOGS_DIR/$series/.sent" -type f -printf '%f\n' | sort))
     [[ ${#unsent[@]} -gt 0 ]] || continue
-
-    # 未送信分だけをハードリンクで集めて、1回のaws CLIでまとめて送る
-    rm -rf "${staging:?}"
-    mkdir "$staging"
-    for name in "${unsent[@]}"; do ln "$LOGS_DIR/$series/$name" "$staging/"; done
-    s3_upload_dir "$staging" "$(s3_url log)/$series"
+    send_files "$LOGS_DIR/$series" "$(remote_path log)/$series" "${unsent[@]}"
     for name in "${unsent[@]}"; do touch "$LOGS_DIR/$series/.sent/$name"; done
-    rm -rf "${staging:?}"
     sent=$((sent + ${#unsent[@]}))
   done
   log INFO - "sent=$sent"

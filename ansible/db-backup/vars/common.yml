@@ -1,0 +1,39 @@
+---
+# PostgreSQL / MySQL 共通の設定。DBごとの設定は vars/postgresql.yml と vars/mysql.yml。
+# 環境ごとに変える値は、ここを直さず secrets.yml に書いてもよい(そちらが優先される)。
+
+backup_root: /backup
+
+# ---------------------------------------------------------------------------
+# 転送
+# ---------------------------------------------------------------------------
+# none: 送らない(手元の専用領域だけ) / s3: S3互換のオブジェクトストレージ / sftp: SFTPサーバー
+backup_transfer_method: none
+# 転送先での置き場所: <prefix>/{full,log}/<DB>/<ホスト>/...
+backup_transfer_prefix: db-backup
+# 失敗したときの再試行。n回目の失敗のあと、wait×n 秒待つ
+backup_transfer_retry_count: 3
+backup_transfer_retry_wait: 10
+
+# s3 のとき。キー(backup_s3_access_key / backup_s3_secret_key)は secrets.yml に書く
+backup_s3_endpoint_url: ""  # 例: https://s3.example.com:9000
+backup_s3_bucket: ""
+backup_s3_region: us-east-1  # 製品の指定に合わせる
+backup_s3_access_key: ""
+backup_s3_secret_key: ""
+# DBの中身が平文で流れるので、http:// の接続先は拒否する。検証でだけtrueにする
+backup_s3_allow_http: false
+
+# sftp のとき。秘密鍵(backup_sftp_private_key)は secrets.yml に書く
+backup_sftp_host: ""
+backup_sftp_port: 22
+backup_sftp_user: ""
+backup_sftp_path: ""  # 送り先のディレクトリ(先に作っておく)。空ならログイン直後の場所
+backup_sftp_private_key: ""
+# 接続先のなりすましを防ぐための、サーバーの公開鍵。例: ssh-ed25519 AAAA...
+backup_sftp_host_key: ""
+
+# ---------------------------------------------------------------------------
+# ログ(/var/log/db-backup)
+# ---------------------------------------------------------------------------
+backup_log_keep_days: 30

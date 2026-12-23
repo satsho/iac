@@ -49,7 +49,7 @@ mysql_backup_log() {
     if [[ -e $dest/$name.zst ]]; then
       # RESET BINARY LOGS等で連番が巻き戻ると、同じ名前で中身の違うログができる
       if [[ $src -nt $dest/$name.zst ]]; then
-        fail "$name was recreated after it was backed up (binary logs reset?). See RESTORE.md"
+        fail "$name was recreated after it was backed up (binary logs reset?). See RESTORE-mysql.md"
       fi
       continue
     fi

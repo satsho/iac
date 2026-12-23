@@ -2,7 +2,7 @@
 /var/log/db-backup/*.log {
     su db_backup db_backup
     daily
-    rotate 30
+    rotate {{ backup_log_keep_days }}
     missingok
     notifempty
     compress

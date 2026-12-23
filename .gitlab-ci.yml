@@ -80,7 +80,7 @@ ansible-lint:
   image: python:3.12
   script:
     - pip install --quiet ansible-lint
-    - cd ansible && ansible-lint playbook.yml patch-mgmt/site.yml patch-mgmt/destroy.yml db-backup/site.yml
+    - cd ansible && ansible-lint playbook.yml patch-mgmt/site.yml patch-mgmt/destroy.yml db-backup/postgresql.yml db-backup/mysql.yml
 
 packer-lint:
   extends: .lint

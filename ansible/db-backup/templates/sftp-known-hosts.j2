@@ -1,0 +1,1 @@
+{{ backup_sftp_host if backup_sftp_port | int == 22 else '[' ~ backup_sftp_host ~ ']:' ~ backup_sftp_port }} {{ backup_sftp_host_key | trim }}

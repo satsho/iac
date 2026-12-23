@@ -15,10 +15,6 @@ IOSchedulingClass=best-effort
 IOSchedulingPriority=7
 ExecStart=/usr/local/sbin/db-backup %i full
 TimeoutStartSec=12h
-# DB本体の処理を優先する
-Nice=10
-IOSchedulingClass=best-effort
-IOSchedulingPriority=7
 
 # 書き込めるのは、専用領域とログと実行時ファイルだけにする
 ProtectSystem=strict

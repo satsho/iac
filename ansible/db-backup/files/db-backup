@@ -1,10 +1,10 @@
 #!/bin/bash
 # DBバックアップの入口。systemd timer(db-backup-full@ / db-backup-log@)から呼ばれる。
 #
-#   db-backup <postgresql|mysql> full           フル取得 → S3転送 → 世代整理
-#   db-backup <postgresql|mysql> log            ログ取得 → S3転送
-#   db-backup <postgresql|mysql> transfer-full  未送信のフルだけS3へ送り直す
-#   db-backup <postgresql|mysql> transfer-log   未送信のログだけS3へ送り直す
+#   db-backup <postgresql|mysql> full           フル取得 → 転送 → 世代整理
+#   db-backup <postgresql|mysql> log            ログ取得 → 転送
+#   db-backup <postgresql|mysql> transfer-full  未送信のフルだけ送り直す
+#   db-backup <postgresql|mysql> transfer-log   未送信のログだけ送り直す
 #   db-backup <postgresql|mysql> retention      世代整理だけ
 #
 # 終了コード: 0=成功 / 1=どこかの処理が失敗 / 2=使い方の誤り
@@ -15,7 +15,6 @@ cd /
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
 LIB_DIR=${DB_BACKUP_LIB_DIR:-/usr/local/lib/db-backup}
-CONF_FILE=${DB_BACKUP_CONF:-/etc/db-backup/db-backup.conf}
 
 usage() {
   sed -n '4,8s/^# *//p' "$0" >&2
@@ -34,7 +33,9 @@ JOB=$2
 case $ENGINE in postgresql | mysql) ;; *) usage ;; esac
 case $JOB in full | log | transfer-full | transfer-log | retention) ;; *) usage ;; esac
 
-# 設定(AWS_* はaws CLIにも渡すのでexportする)
+# 設定。サーバーに入っているDBの分だけある(AWS_* はaws CLIにも渡すのでexportする)
+CONF_FILE=/etc/db-backup/backup-$ENGINE.conf
+[[ -r $CONF_FILE ]] || { echo "db-backup: $CONF_FILE がありません" >&2; exit 2; }
 set -a
 # shellcheck source=/dev/null
 source "$CONF_FILE"
@@ -44,10 +45,22 @@ set +a
 source "$LIB_DIR/common.sh"
 # shellcheck source=lib/transfer.sh
 source "$LIB_DIR/transfer.sh"
+if [[ $TRANSFER_METHOD != none ]]; then
+  # shellcheck source=/dev/null
+  source "$LIB_DIR/transfer-$TRANSFER_METHOD.sh"
+fi
 # shellcheck source=lib/retention.sh
 source "$LIB_DIR/retention.sh"
 # shellcheck source=/dev/null
 source "$LIB_DIR/$ENGINE.sh"
+
+transfer_step() {
+  if [[ $TRANSFER_METHOD != none ]]; then
+    run_step "$1" "$1"
+  elif [[ $JOB != log ]]; then # ログは5分おきなので、毎回は書かない
+    log WARN - "transfer is off: backups exist only on this host"
+  fi
+}
 
 init_job
 run_step preflight preflight
@@ -57,17 +70,17 @@ if [[ $LAST_RC -eq 0 ]]; then
   case $JOB in
     full)
       run_step backup_full "${ENGINE}_backup_full"
-      run_step transfer_full transfer_full
+      transfer_step transfer_full
       run_step retention retention
       ;;
     log)
       run_step backup_log "${ENGINE}_backup_log"
       # DBが落ちていても、既に受け取ったWALは保管庫へ移す
       if [[ $ENGINE == postgresql ]]; then run_step seal_log postgresql_seal_log; fi
-      run_step transfer_log transfer_log
+      transfer_step transfer_log
       ;;
-    transfer-full) run_step transfer_full transfer_full ;;
-    transfer-log) run_step transfer_log transfer_log ;;
+    transfer-full) transfer_step transfer_full ;;
+    transfer-log) transfer_step transfer_log ;;
     retention) run_step retention retention ;;
   esac
 fi

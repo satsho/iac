@@ -1,21 +1,4 @@
 ---
-# Ubuntuはパッケージを入れるとクラスタが自動で作られる。その時の文字コード等を先に決めておく。
-# チェックサムを有効にすると、壊れたデータをフルバックアップの時点で検出できる。
-- name: Create the directory for the initial cluster options
-  ansible.builtin.file:
-    path: /etc/postgresql-common/createcluster.d
-    state: directory
-    mode: "0755"
-  when: ansible_facts['os_family'] == 'Debian'
-
-- name: Set the options for the initial cluster
-  ansible.builtin.copy:
-    dest: /etc/postgresql-common/createcluster.d/db-backup.conf
-    content: |
-      initdb_options = '--data-checksums --encoding=UTF8 --locale=C.UTF-8'
-    mode: "0644"
-  when: ansible_facts['os_family'] == 'Debian'
-
 - name: Install the PostgreSQL packages
   ansible.builtin.package:
     name: "{{ postgresql_packages }}"
@@ -27,19 +10,25 @@
     creates: "{{ postgresql_data_dir }}/PG_VERSION"
   environment:
     PGSETUP_INITDB_OPTIONS: --data-checksums --encoding=UTF8 --locale=C.UTF-8
-  when: ansible_facts['os_family'] == 'RedHat'
 
+# setgid(2750): 中に作るものを、PostgreSQLが読める(書けない)グループにする。復元で使う
 - name: Create the PostgreSQL backup directories
   ansible.builtin.file:
-    path: "{{ backup_root }}/postgresql{{ item.path }}"
+    path: "{{ backup_root }}/postgresql{{ item }}"
     state: directory
-    owner: "{{ item.owner }}"
+    owner: db_backup
     group: postgres
-    mode: "0750"
-  loop:
-    - {path: "", owner: root}
-    - {path: /full, owner: root}
-    - {path: /log, owner: postgres}
+    mode: "2750"
+  loop: ["", /full, /log]
+
+# archive_commandの受け取り口。PostgreSQLが書けるのはここだけ。移したあと消すのは専用ユーザー
+- name: Create the WAL incoming directory
+  ansible.builtin.file:
+    path: "{{ backup_root }}/postgresql/incoming"
+    state: directory
+    owner: postgres
+    group: db_backup
+    mode: "2770"
 
 # SELinux: PostgreSQL(postgresql_t)が専用領域にWALを書けるようにする
 - name: Label the PostgreSQL backup directories
@@ -73,7 +62,6 @@
   ansible.builtin.lineinfile:
     path: "{{ postgresql_data_dir }}/postgresql.conf"
     line: include_if_exists = 'db-backup.conf'
-  when: ansible_facts['os_family'] == 'RedHat'
   notify: Restart PostgreSQL
 
 - name: Start PostgreSQL
@@ -83,4 +71,37 @@
     state: started
 
 - name: Apply the PostgreSQL configuration
+  ansible.builtin.meta: flush_handlers
+
+# バックアップ用ロール。スーパーユーザーにはせず、同じ名前のOSユーザーがソケットで
+# 接続したときだけ使える。パスワードは無く、ネットワーク越しには使えない
+- name: Allow the backup role over the local socket only
+  ansible.builtin.blockinfile:
+    path: "{{ postgresql_hba_dir }}/pg_hba.conf"
+    insertbefore: BOF
+    marker: "# {mark} db-backup"
+    block: |
+      local replication,postgres db_backup peer
+      local all db_backup reject
+      host all,replication db_backup all reject
+  notify: Reload PostgreSQL
+
+- name: Look for the backup role
+  ansible.builtin.command: >-
+    runuser -u postgres -- psql -XAt -p {{ postgresql_port }}
+    -c "SELECT 1 FROM pg_roles WHERE rolname = 'db_backup'"
+  args:
+    chdir: /
+  register: postgresql_backup_role
+  changed_when: false
+
+- name: Create the backup role
+  ansible.builtin.command: runuser -u postgres -- psql -X -p {{ postgresql_port }} -v ON_ERROR_STOP=1
+  args:
+    chdir: /
+    stdin: "{{ lookup('ansible.builtin.file', 'postgresql-backup-role.sql') }}"
+  when: postgresql_backup_role.stdout != '1'
+  changed_when: true
+
+- name: Apply the access rules of the backup role
   ansible.builtin.meta: flush_handlers

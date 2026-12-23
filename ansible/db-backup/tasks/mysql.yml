@@ -2,7 +2,6 @@
 # percona-releaseパッケージは使わない。$releaseverを使うため、subscription-managerで
 # リリースを10.2等に固定したホストではURLが存在しないものになる
 - name: Enable the Percona repository for XtraBackup
-  when: ansible_facts['os_family'] == 'RedHat'
   block:
     - name: Import the Percona GPG key
       ansible.builtin.rpm_key:
@@ -25,12 +24,19 @@
     # XtraBackupのパッケージは、導入時にホストの情報をPerconaへ送る。それを止める
     PERCONA_TELEMETRY_DISABLE: "1"
 
+# データファイルはmysqlグループが読める(書けない)権限で作られる
+- name: Let the backup user read the MySQL data files
+  ansible.builtin.user:
+    name: db_backup
+    groups: mysql
+    append: true
+
 - name: Create the MySQL backup directories
   ansible.builtin.file:
     path: "{{ backup_root }}/mysql{{ item }}"
     state: directory
-    owner: root
-    group: root
+    owner: db_backup
+    group: db_backup
     mode: "0700"
   loop: ["", /full, /log]
 
@@ -50,12 +56,12 @@
 - name: Apply the MySQL configuration
   ansible.builtin.meta: flush_handlers
 
-# パスワードをどこにも置かないため、OSのrootユーザーだけが入れるauth_socketを使う。
-# Ubuntuのrootは最初からauth_socket、RHELはパスワード無しなので、ここでそろえる。
+# パスワードをどこにも置かないため、OSの同じ名前のユーザーだけが入れるauth_socketを使う。
+# RHELのMySQLは、rootがパスワード無しで誰でも入れる状態で始まるので、ここでふさぐ。
 - name: Read the MySQL accounts
   ansible.builtin.command: >-
     mysql -uroot --socket={{ mysql_socket }} -NB
-    -e "SELECT CONCAT(user, ':', plugin) FROM mysql.user WHERE user IN ('root', 'db_backup') AND host = 'localhost'"
+    -e "SELECT CONCAT(user, ':', plugin, ':', authentication_string) FROM mysql.user WHERE user IN ('root', 'db_backup') AND host = 'localhost'"
   register: mysql_accounts
   changed_when: false
 
@@ -64,18 +70,20 @@
     mysql -uroot --socket={{ mysql_socket }}
     -e "INSTALL PLUGIN auth_socket SONAME 'auth_socket.so';
     ALTER USER 'root'@'localhost' IDENTIFIED WITH auth_socket"
-  when: "'root:auth_socket' not in mysql_accounts.stdout_lines"
+  when: "'root:auth_socket:' not in mysql_accounts.stdout_lines"
   changed_when: true
 
 - name: Create the backup account
   ansible.builtin.command: mysql -uroot --socket={{ mysql_socket }}
   args:
     stdin: "{{ lookup('ansible.builtin.file', 'mysql-backup-user.sql') }}"
-  when: "'db_backup:auth_socket' not in mysql_accounts.stdout_lines"
+  when: "'db_backup:auth_socket:' not in mysql_accounts.stdout_lines"
   changed_when: true
 
 - name: Install the client configuration of the backup account
   ansible.builtin.template:
     src: mysql-client.cnf.j2
     dest: /etc/db-backup/mysql.cnf
-    mode: "0600"
+    owner: root
+    group: db_backup
+    mode: "0640"

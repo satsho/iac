@@ -1,6 +1,8 @@
 # shellcheck shell=bash
 # MySQL: フル=Percona XtraBackup、ログ=バイナリログ
 
+# DBには専用アカウント db_backup でつなぐ(同じ名前のOSユーザーだけが、ソケット経由でなれる)。
+# データファイルは、mysqlグループの読み取り権限で読む。
 MYSQL_CNF=/etc/db-backup/mysql.cnf
 
 mysql_query() {
@@ -52,7 +54,7 @@ mysql_backup_log() {
       continue
     fi
     mysqlbinlog --no-defaults --verify-binlog-checksum "$src" >/dev/null
-    zstd -q -f "$src" -o "$dest/.$name.tmp"
+    zstd -q -c "$src" >"$dest/.$name.tmp"
     touch -r "$src" "$dest/.$name.tmp"
     sync "$dest/.$name.tmp"
     mv "$dest/.$name.tmp" "$dest/$name.zst"

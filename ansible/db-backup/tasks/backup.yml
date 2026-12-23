@@ -32,17 +32,28 @@
   when: not aws_cli.stat.exists
   changed_when: false
 
+# バックアップ専用のユーザー。ログインできず、パスワードもsudoも無い
+- name: Create the backup user
+  ansible.builtin.user:
+    name: db_backup
+    comment: Database backup
+    system: true
+    home: /var/lib/db-backup
+    create_home: false
+    shell: /sbin/nologin
+    password_lock: true
+
 - name: Create the script and configuration directories
   ansible.builtin.file:
     path: "{{ item.path }}"
     state: directory
-    owner: root
-    group: root
+    owner: "{{ item.owner | default('root') }}"
+    group: "{{ item.group | default('root') }}"
     mode: "{{ item.mode }}"
   loop:
     - {path: /usr/local/lib/db-backup, mode: "0755"}
-    - {path: /etc/db-backup, mode: "0750"}
-    - {path: /var/log/db-backup, mode: "0755"}
+    - {path: /etc/db-backup, mode: "0750", group: db_backup}
+    - {path: /var/log/db-backup, mode: "0750", owner: db_backup, group: db_backup}
 
 - name: Install the backup command
   ansible.builtin.copy:
@@ -63,14 +74,18 @@
   ansible.builtin.template:
     src: db-backup.conf.j2
     dest: /etc/db-backup/db-backup.conf
+    owner: root
+    group: db_backup
     mode: "0640"
 
-# /root/.aws/credentials はSSM Agent(Hybrid Activation)が書き換えるので、専用のファイルに置く
+# 専用ユーザーは読めるが、書き換えられない
 - name: Install the S3 access key
   ansible.builtin.template:
     src: s3-credentials.j2
     dest: /etc/db-backup/s3-credentials
-    mode: "0600"
+    owner: root
+    group: db_backup
+    mode: "0640"
   when: backup_s3_access_key | length > 0
   no_log: true
 
@@ -85,6 +100,16 @@
     src: logrotate.j2
     dest: /etc/logrotate.d/db-backup
     mode: "0644"
+
+# 二重起動を防ぐロックの置き場。/run/lockは誰でも書けるOSがあり、
+# ロックを横取りしてバックアップを止められるので使わない
+- name: Install the lock directory configuration
+  ansible.builtin.copy:
+    dest: /etc/tmpfiles.d/db-backup.conf
+    content: |
+      d /run/db-backup 0700 db_backup db_backup -
+    mode: "0644"
+  notify: Create the lock directory
 
 - name: Install the systemd services
   ansible.builtin.template:

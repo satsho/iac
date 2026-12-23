@@ -1,10 +1,11 @@
 # {{ ansible_managed }}
 /var/log/db-backup/*.log {
+    su db_backup db_backup
     daily
     rotate 30
     missingok
     notifempty
     compress
     delaycompress
-    create 0640 root adm
+    create 0640 db_backup db_backup
 }

@@ -9,6 +9,8 @@
 retention() {
   local cutoff id base='' oldest removed_full=0 removed_log=0 path name
   remove_partials
+  # 途中で止まったWALの移動の書きかけ
+  find "$LOGS_DIR" -mindepth 2 -maxdepth 2 -type f -name '.*.tmp' -mmin +60 -delete
   cutoff=$(date -u -d "$RETENTION_DAYS days ago" +%Y%m%dT%H%M%SZ)
 
   for id in $(list_fulls); do

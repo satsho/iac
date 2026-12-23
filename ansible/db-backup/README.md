@@ -16,9 +16,8 @@ DBのインストールから、フル・ログのバックアップ、S3への�
 | OS | PostgreSQL | MySQL / XtraBackup | 確認状況 |
 |---|---|---|---|
 | RHEL 10 | 16 | 8.4 / 8.4(Perconaのリポジトリ) | 互換のRocky Linux 10.3で、インストールから復元まで実行して確認済み。SELinuxはポリシーとの照合だけ(下記) |
-| Ubuntu 24.04 | 16 | 8.0 / 8.0 | インストールから復元まで実行して確認済み。AppArmorは無効の環境 |
 
-どちらも、S3は互換サーバーで確認した。確認はコンテナで行ったため、**SELinuxをenforcingにした実機では
+S3は互換サーバーで確認した。確認はコンテナで行ったため、**SELinuxをenforcingにした実機では
 未確認**。初回は、次のコマンドで拒否が出ていないことを見る。
 
 ```bash
@@ -32,7 +31,7 @@ RHELでは `repo.percona.com`(XtraBackup)と `awscli.amazonaws.com`(AWS CLI)か�
 
 1. `inventory.example.ini` を `inventory.ini` にコピーして、接続先を書く
 2. `vars.yml` の `backup_device`(専用ディスク)と `backup_s3_bucket` を書く。片方のDBだけなら `db_engines` を変える
-3. DBホストのrootから、S3に書けるようにする(下の「S3」)
+3. DBホストから、S3に書けるようにする(下の「S3」)
 4. 実行する
 
    ```bash
@@ -53,10 +52,11 @@ files/lib/mysql.sh         取得(フル・ログ): MySQL
 files/lib/transfer.sh      S3転送(フル・ログ)
 files/lib/retention.sh     専用領域の世代整理
 files/pg-archive-wal       PostgreSQLのarchive_command
+files/*.sql                バックアップ専用のDBユーザー(PostgreSQL / MySQL)
 templates/                 設定ファイル、systemdのserviceとtimer、logrotate
 ```
 
-処理は個別にも動かせる。
+処理は個別にも動かせる(rootで実行すると、自動で専用ユーザーに切り替わる)。
 
 ```bash
 db-backup postgresql full            # 取得 → 転送 → 世代整理
@@ -94,6 +94,40 @@ systemctl list-timers 'db-backup-*'  # 次の実行時刻
 
 「失敗」だけの監視では、サーバーやtimerが止まったことに気づけない。2行目も必ず入れる。
 各コマンドの出力は `/var/log/db-backup/<engine>-<job>.detail.log`。どちらも30日でローテーションする。
+
+## セキュリティ
+
+バックアップはrootではなく、専用のユーザー `db_backup` が行う。
+
+| | できること | できないこと |
+|---|---|---|
+| OSの `db_backup` | バックアップの読み書き、MySQLのデータファイルの読み取り | ログイン、sudo、スクリプト・設定・キーの変更、timerの停止 |
+| PostgreSQLの `db_backup` | 全体の複製(`REPLICATION`)、WALの切り替え、監視 | 表の作成・変更、設定変更、ユーザー作成 |
+| MySQLの `db_backup` | バックアップ用の権限(`BACKUP_ADMIN` など) | 表の作成・変更、ユーザー作成、バイナリログの削除、停止 |
+
+DBの `db_backup` にパスワードは無い。OSの `db_backup` がそのホストの中から接続したときだけ使える。
+
+| 場所 | 所有者 | 読める | 書ける・消せる |
+|---|---|---|---|
+| `/backup/mysql` | db_backup | db_backup | db_backup |
+| `/backup/postgresql/{full,log}` | db_backup | db_backup、postgres(復元のため) | db_backup |
+| `/backup/postgresql/incoming`(WALの受け取り口) | postgres | 同左とdb_backup | 同左とdb_backup |
+| `/var/log/db-backup` | db_backup | db_backup | db_backup |
+| `/etc/db-backup`(S3のキーを含む) | root | db_backup | rootだけ |
+| スクリプト、systemdのunit | root | 全員 | rootだけ |
+
+- `full/` と `log/` に、専用ユーザー以外が所有する・書けるファイルがあれば、バックアップを失敗にしてログに出す。
+- systemdの制限で、ジョブが書き込めるのは専用領域とログだけにしてある。
+- 機密情報はリポジトリに置かない。S3のキーは暗号化した `secrets.yml` に書く。DBホスト上のキーは平文だが、
+  rootと `db_backup` しか読めない。AWSのEC2ならインスタンスロールを使えば、キー自体が要らない。
+
+**この仕組みだけでは防げないこと:**
+
+- rootを取られたら、手元のバックアップもログもtimerも守れない。`db_backup` を取られたら、バックアップとログは
+  守れない。どちらもS3側の消去・上書き防止(下の「S3」)と、ログを別のサーバーへ送ることで備える。
+- `sudo` で全部できるユーザーはrootと同じ。DBホストのsudoは絞る。
+- DBの管理者(`postgres`、MySQLの `root`)を取られたら、まだ保管庫に移っていない直近約5分のWALは改変できる。
+- 専用領域のバックアップは暗号化していない。ディスクの盗難に備えるなら、`backup_device` をLUKSの上に置く。
 
 ## 保存期間
 
@@ -145,7 +179,7 @@ ansible-vault create secrets.yml     # backup_s3_access_key と backup_s3_secret
 ansible-playbook -i inventory.ini site.yml --ask-vault-pass
 ```
 
-`secrets.yml` があれば自動で読む。キーはDBホストの `/etc/db-backup/s3-credentials`(rootだけが読める)に入る。
+`secrets.yml` があれば自動で読む。キーはDBホストの `/etc/db-backup/s3-credentials`(rootと `db_backup` だけが読める)に入る。
 
 選ぶときに見ること:
 
@@ -153,15 +187,29 @@ ansible-playbook -i inventory.ini site.yml --ask-vault-pass
 - ライフサイクル(期限での削除)と、`AbortIncompleteMultipartUpload` に対応しているか。
 - 書き込みだけのキーを作れるか。作れないなら、バケットのロックかバージョニングで消去・上書きを防ぐ。
 - 最低保管日数の料金が無いか。14日で消しても、それより長い日数分を請求するサービスがある。
-- 接続先は `https://` にする。`http://` だと、DBの中身が暗号化されずにネットワークを流れる。
+- 接続先は `https://` にする。`http://` だとDBの中身が平文で流れるので、playbookが止まる
+  (検証だけなら `backup_s3_allow_http: true` で許可できる)。
 
 SSE-KMS(`backup_s3_kms_key_id`)と `backup_s3_storage_class` は、対応している製品でだけ使う。
 
 ### AWSの認証と暗号化
 
-SSE-KMSを使うなら、キーへの `kms:GenerateDataKey` と `kms:Decrypt` も足す。認証情報は、EC2ならインスタンスロール、
-自宅サーバーならSSM Hybrid Activationの一時クレデンシャル(`/root/.aws/credentials` に自動で入る)を使い、
-アクセスキーは置かない。
+SSE-KMSを使うなら、キーへの `kms:GenerateDataKey` と `kms:Decrypt` も足す。認証情報は、EC2ならインスタンスロールを使い、
+アクセスキーは置かない。それ以外は、書き込みだけのキーを `secrets.yml` に書く。
+SSM Hybrid Activationの一時クレデンシャル(`/root/.aws/credentials`)はrootしか読めないので、使えない。
+
+## 設計の見直し(AWS Well-Architected Framework)
+
+| 柱 | できていること | 残っていること(決める人が要る) |
+|---|---|---|
+| 運用上の優秀性 | 構築はコード化、結果は1行のログ、復元手順はシナリオ別 | 監視の設定。ログを別のサーバーへ送る |
+| セキュリティ | 専用ユーザー、最小権限、通信はHTTPSだけ、改変の検知 | バケットのバージョニングかObject Lock、公開ブロック、HTTPS以外の拒否。できればDBと別のAWSアカウントに置く |
+| 信頼性(REL09、REL13) | 自動取得、チェックサム、再試行、送れるまで消さない、S3だけからの復元を確認済み | **RTO(何時間で戻すか)を決める。** RPOは約5分。復元訓練を月1回行い、時間を測る |
+| パフォーマンス効率 | DBを止めない。圧縮、CPUとディスクの優先度を下げる、フルの時刻をずらす | 本番と同じ量のデータで、時間と負荷を測る |
+| コスト最適化 | 圧縮、手元は3日分だけ、14日で消すのでSTANDARDが適切 | ライフサイクル、途中で失敗した転送の削除、料金アラート |
+| 持続可能性 | 圧縮、期限切れを消す、変更が無ければWALを送らない | 14日の保存が本当に要るかを見直す |
+
+この仕組みは「バックアップと復元」の方式で、戻すまでに時間がかかる。数分で戻す必要があるなら、レプリカが要る。
 
 ## 対象外
 

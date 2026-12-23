@@ -36,11 +36,14 @@ on_signal() {
 
 init_job() {
   exec 3>&1
-  mkdir -p "$LOG_DIR"
   # フル系とログ系は並行してよい。同じ系統の二重起動だけ止める
   local kind=full
   [[ $JOB == *log ]] && kind=log
-  exec 9>"/run/lock/db-backup-$ENGINE-$kind.lock"
+  # /run/lockは誰でも書けるOSがあり、ロックを横取りしてバックアップを止められるので使わない
+  if ! exec 9>"/run/db-backup/$ENGINE-$kind.lock"; then
+    log ERROR FAILED "cannot open the lock file in /run/db-backup"
+    exit 1
+  fi
   if ! flock -n 9; then
     log WARN SKIPPED "another $kind job is running"
     exit 0
@@ -107,6 +110,17 @@ preflight() {
   mountpoint -q "$BACKUP_ROOT" || fail "$BACKUP_ROOT is not mounted"
   [[ -d $FULL_DIR && -d $LOGS_DIR ]] || fail "$FULL_DIR or $LOGS_DIR does not exist"
   [[ -n $S3_BUCKET ]] || fail "S3_BUCKET is empty"
+  check_ownership
+}
+
+# バックアップの置き場に、専用ユーザー以外が所有する・書けるものがあれば、いじられた疑いで失敗にする。
+# (PostgreSQLの受け取り口 incoming/ だけは、postgresが書くので対象外)
+check_ownership() {
+  local bad
+  bad=$(find "$BACKUP_ROOT" -maxdepth 0 \( ! -user root -o -perm /022 \)
+    find "$ENGINE_DIR" -maxdepth 0 \( ! -user "$BACKUP_USER" -o -perm /022 \)
+    find "$FULL_DIR" "$LOGS_DIR" -ignore_readdir_race \( ! -user "$BACKUP_USER" -o -perm /022 \))
+  [[ -z $bad ]] || fail "not owned by $BACKUP_USER or writable by others: $(head -n 3 <<<"$bad" | paste -sd' ')"
 }
 
 # 前回のフルの1.2倍の空きが無ければ取得しない。
@@ -154,6 +168,8 @@ take_full() {
   find "$partial" -name '*.zst' -print0 | xargs -0 -r zstd -tq
   # shellcheck disable=SC2094  # SHA256SUMS自身は対象から外している
   (cd "$partial" && find . -type f ! -name SHA256SUMS -printf '%P\0' | sort -z | xargs -0 sha256sum >SHA256SUMS)
+  # 復元のとき、DBのグループが読めるようにする(グループは親フォルダから引き継ぐ)
+  find "$partial" -type f -exec chmod 0640 {} +
   sync -f "$partial"
   mv "$partial" "$FULL_DIR/$id"
   log INFO - "id=$id bytes=$(du -sB1 "$FULL_DIR/$id" | cut -f1)"

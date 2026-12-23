@@ -55,12 +55,13 @@ aws s3 ls $S3/full/$ENGINE/$DBHOST/         # 使うフルのIDを選ぶ(UTC)
 ```bash
 ID=20261223T040433Z                         # 選んだID
 SRC=/backup/restore
+install -d -m 0700 $SRC                     # 取り寄せている間、他のユーザーに見せない
 mkdir -p $SRC/$ENGINE/full/$ID $SRC/$ENGINE/log
 aws s3 cp --recursive --only-show-errors $S3/full/$ENGINE/$DBHOST/$ID $SRC/$ENGINE/full/$ID
 SERIES=$(sed -nE 's/^(system_identifier|server_uuid)=//p' $SRC/$ENGINE/full/$ID/backup.info)
 aws s3 cp --recursive --only-show-errors $S3/log/$ENGINE/$DBHOST/$SERIES $SRC/$ENGINE/log/$SERIES
-chmod 0755 $SRC
 chgrp -R ${ENGINE/postgresql/postgres} $SRC/$ENGINE && chmod -R g+rX,o= $SRC/$ENGINE
+chmod 0755 $SRC
 # SELinux: 復元中のPostgreSQLがWALを読めるようにする
 if [ $ENGINE = postgresql ] && selinuxenabled 2>/dev/null; then chcon -R -t postgresql_db_t $SRC/$ENGINE; fi
 ```
@@ -80,8 +81,6 @@ if [ $ENGINE = postgresql ] && selinuxenabled 2>/dev/null; then chcon -R -t post
 PGDATA=/var/lib/pgsql/data
 PGBIN=/usr/bin
 ```
-
-Ubuntu 24.04では `PGDATA=/var/lib/postgresql/16/main`、`PGBIN=/usr/lib/postgresql/16/bin`。
 
 ```bash
 SRC=/backup                                 # S3から取り寄せたときは /backup/restore
@@ -251,9 +250,9 @@ ID=20261223T040436Z                         # 選んだID
 FULL=$SRC/mysql/full/$ID
 BINLOG=$SRC/mysql/log/$(sed -n 's/^server_uuid=//p' $FULL/backup.info)
 WORK=/var/lib/mysql-restore                 # /var/lib/mysql と同じファイルシステム
-SERVICE=mysqld                              # Ubuntuでは mysql
-CONFD=/etc/my.cnf.d                         # Ubuntuでは /etc/mysql/mysql.conf.d
-MYSQLD=/usr/libexec/mysqld                  # Ubuntuでは /usr/sbin/mysqld
+SERVICE=mysqld
+CONFD=/etc/my.cnf.d
+MYSQLD=/usr/libexec/mysqld
 (cd $FULL && sha256sum -c SHA256SUMS)       # 全部OKになること
 ```
 
@@ -286,7 +285,7 @@ done
 ```bash
 systemctl stop $SERVICE
 mv /var/lib/mysql /var/lib/mysql.broken     # 消さずに残す
-install -d -o mysql -g mysql -m 0750 /var/lib/mysql
+install -d -o mysql -g mysql -m 0755 /var/lib/mysql
 xtrabackup --move-back --target-dir=$WORK --datadir=/var/lib/mysql
 chown -R mysql:mysql /var/lib/mysql
 if command -v restorecon >/dev/null; then restorecon -R /var/lib/mysql; fi
@@ -338,15 +337,6 @@ mysqlbinlog -v --base64-output=decode-rows $WORK-binlog/<ファイル名> | less
 
 M0とM1を行ってから。本番は止めない。
 
-Ubuntuでは、AppArmorが `/var/lib/mysql` 以外のデータディレクトリを拒否するので、先に許可する。
-
-```bash
-if [ -d /etc/apparmor.d/local ] && command -v apparmor_parser >/dev/null; then
-  echo '/var/lib/mysql-restore/** rwk,' >> /etc/apparmor.d/local/usr.sbin.mysqld
-  apparmor_parser -r /etc/apparmor.d/usr.sbin.mysqld
-fi
-```
-
 ```bash
 TARGET='2026-12-23 13:05:00'
 chown -R mysql:mysql $WORK
@@ -367,7 +357,7 @@ mysqldump -uroot --socket=$WORK/restore.sock --single-transaction --set-gtid-pur
 
 例: 消えた行だけ戻す: `INSERT INTO appdb.orders SELECT r.* FROM rescue.orders r LEFT JOIN appdb.orders o USING (id) WHERE o.id IS NULL;`
 
-終わったら片付ける(AppArmorに足した行も消す)。
+終わったら片付ける。
 
 ```bash
 mysqladmin -uroot --socket=$WORK/restore.sock shutdown

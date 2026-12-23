@@ -10,9 +10,6 @@ S3_PREFIX={{ backup_s3_prefix | quote }}
 S3_STORAGE_CLASS={{ backup_s3_storage_class | quote }}
 S3_KMS_KEY_ID={{ backup_s3_kms_key_id | quote }}
 AWS_DEFAULT_REGION={{ backup_aws_region | quote }}
-{% if backup_aws_profile | length > 0 %}
-AWS_PROFILE={{ backup_aws_profile | quote }}
-{% endif %}
 {% if backup_s3_access_key | length > 0 %}
 AWS_SHARED_CREDENTIALS_FILE=/etc/db-backup/s3-credentials
 {% endif %}

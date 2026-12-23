@@ -11,6 +11,8 @@
 set -euo pipefail
 umask 027
 cd /
+# 呼び出し元のPATHに頼らない(sudoのsecure_pathには/usr/local/binが無いことがある)
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin
 
 LIB_DIR=${DB_BACKUP_LIB_DIR:-/usr/local/lib/db-backup}
 CONF_FILE=${DB_BACKUP_CONF:-/etc/db-backup/db-backup.conf}
@@ -21,12 +23,18 @@ usage() {
 }
 
 [[ $# -eq 2 ]] || usage
+
+# 専用ユーザーで動く。rootで呼ばれたら切り替える(rootの権限では何もしない)
+BACKUP_USER=db_backup
+if [[ $EUID -eq 0 ]]; then exec runuser -u "$BACKUP_USER" -- "$0" "$@"; fi
+[[ $(id -un) == "$BACKUP_USER" ]] || { echo "db-backup: $BACKUP_USER で実行してください" >&2; exit 2; }
+
 ENGINE=$1
 JOB=$2
 case $ENGINE in postgresql | mysql) ;; *) usage ;; esac
 case $JOB in full | log | transfer-full | transfer-log | retention) ;; *) usage ;; esac
 
-# 設定(AWS_PROFILE等はaws CLIにも渡すのでexportする)
+# 設定(AWS_* はaws CLIにも渡すのでexportする)
 set -a
 # shellcheck source=/dev/null
 source "$CONF_FILE"
@@ -54,6 +62,8 @@ if [[ $LAST_RC -eq 0 ]]; then
       ;;
     log)
       run_step backup_log "${ENGINE}_backup_log"
+      # DBが落ちていても、既に受け取ったWALは保管庫へ移す
+      if [[ $ENGINE == postgresql ]]; then run_step seal_log postgresql_seal_log; fi
       run_step transfer_log transfer_log
       ;;
     transfer-full) run_step transfer_full transfer_full ;;

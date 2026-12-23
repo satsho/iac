@@ -1,0 +1,64 @@
+#!/bin/bash
+# DBバックアップの入口。systemd timer(db-backup-full@ / db-backup-log@)から呼ばれる。
+#
+#   db-backup <postgresql|mysql> full           フル取得 → S3転送 → 世代整理
+#   db-backup <postgresql|mysql> log            ログ取得 → S3転送
+#   db-backup <postgresql|mysql> transfer-full  未送信のフルだけS3へ送り直す
+#   db-backup <postgresql|mysql> transfer-log   未送信のログだけS3へ送り直す
+#   db-backup <postgresql|mysql> retention      世代整理だけ
+#
+# 終了コード: 0=成功 / 1=どこかの処理が失敗 / 2=使い方の誤り
+set -euo pipefail
+umask 027
+cd /
+
+LIB_DIR=${DB_BACKUP_LIB_DIR:-/usr/local/lib/db-backup}
+CONF_FILE=${DB_BACKUP_CONF:-/etc/db-backup/db-backup.conf}
+
+usage() {
+  sed -n '4,8s/^# *//p' "$0" >&2
+  exit 2
+}
+
+[[ $# -eq 2 ]] || usage
+ENGINE=$1
+JOB=$2
+case $ENGINE in postgresql | mysql) ;; *) usage ;; esac
+case $JOB in full | log | transfer-full | transfer-log | retention) ;; *) usage ;; esac
+
+# 設定(AWS_PROFILE等はaws CLIにも渡すのでexportする)
+set -a
+# shellcheck source=/dev/null
+source "$CONF_FILE"
+set +a
+
+# shellcheck source=lib/common.sh
+source "$LIB_DIR/common.sh"
+# shellcheck source=lib/transfer.sh
+source "$LIB_DIR/transfer.sh"
+# shellcheck source=lib/retention.sh
+source "$LIB_DIR/retention.sh"
+# shellcheck source=/dev/null
+source "$LIB_DIR/$ENGINE.sh"
+
+init_job
+run_step preflight preflight
+if [[ $LAST_RC -eq 0 ]]; then
+  # 取得に失敗しても、前回送れなかった分の転送と世代整理は続ける。
+  # (容量不足で取得に失敗したとき、整理まで止めると自力で復旧できなくなる)
+  case $JOB in
+    full)
+      run_step backup_full "${ENGINE}_backup_full"
+      run_step transfer_full transfer_full
+      run_step retention retention
+      ;;
+    log)
+      run_step backup_log "${ENGINE}_backup_log"
+      run_step transfer_log transfer_log
+      ;;
+    transfer-full) run_step transfer_full transfer_full ;;
+    transfer-log) run_step transfer_log transfer_log ;;
+    retention) run_step retention retention ;;
+  esac
+fi
+finish_job

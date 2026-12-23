@@ -1,0 +1,31 @@
+---
+- name: Install the timers for {{ engine }}
+  ansible.builtin.template:
+    src: "{{ item }}.timer.j2"
+    dest: "/etc/systemd/system/{{ item }}@{{ engine }}.timer"
+    mode: "0644"
+  loop: [db-backup-full, db-backup-log]
+  register: backup_timers
+
+- name: Start the timers for {{ engine }}
+  ansible.builtin.systemd:
+    name: "{{ item }}@{{ engine }}.timer"
+    enabled: true
+    state: "{{ 'restarted' if backup_timers is changed else 'started' }}"
+    daemon_reload: "{{ backup_timers is changed }}"
+  loop: [db-backup-full, db-backup-log]
+
+# フルが1つも無い間はログだけでは復元できないので、最初の1回は夜を待たずに取る
+- name: Look for an existing full backup of {{ engine }}
+  ansible.builtin.find:
+    paths: "{{ backup_root }}/{{ engine }}/full"
+    file_type: directory
+    patterns: "????????T??????Z"
+  register: existing_fulls
+
+- name: Start the first full backup in the background for {{ engine }}
+  ansible.builtin.systemd:
+    name: "db-backup-full@{{ engine }}.service"
+    state: started
+    no_block: true
+  when: existing_fulls.matched == 0

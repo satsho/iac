@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Log backup of %i
+Wants=network-online.target
+After=network-online.target {{ postgresql_service }}.service {{ mysql_service }}.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/db-backup %i log
+TimeoutStartSec=30min

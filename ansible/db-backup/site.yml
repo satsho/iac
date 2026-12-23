@@ -1,0 +1,62 @@
+---
+# PostgreSQL / MySQL のインストールと、バックアップ(フル・ログ・S3転送)の設定。
+# 何度流してもよい。設定が変わったときだけDBを再起動する。
+- name: Install databases and their backup jobs
+  hosts: db
+  become: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Check the required settings
+      ansible.builtin.assert:
+        that:
+          - backup_s3_bucket | length > 0
+          - backup_device | length > 0
+          - db_engines | difference(['postgresql', 'mysql']) | length == 0
+          - ansible_facts['os_family'] in ['Debian', 'RedHat']
+        fail_msg: vars.yml の backup_device / backup_s3_bucket / db_engines を確認してください
+
+    - name: Load the OS specific variables
+      ansible.builtin.include_vars: "vars/{{ ansible_facts['os_family'] }}.yml"
+
+    - name: Install the common packages
+      ansible.builtin.package:
+        name: "{{ backup_packages }}"
+        state: present
+        update_cache: true
+
+    - name: Prepare the backup volume
+      ansible.builtin.include_tasks: tasks/storage.yml
+
+    # WALの書き出し先とスクリプトは、archive_modeを有効にする前に置いておく
+    - name: Install the backup scripts
+      ansible.builtin.include_tasks: tasks/backup.yml
+
+    - name: Install PostgreSQL
+      ansible.builtin.include_tasks: tasks/postgresql.yml
+      when: "'postgresql' in db_engines"
+
+    - name: Install MySQL
+      ansible.builtin.include_tasks: tasks/mysql.yml
+      when: "'mysql' in db_engines"
+
+    - name: Start the backup timers
+      ansible.builtin.include_tasks: tasks/timers.yml
+      loop: "{{ db_engines }}"
+      loop_control:
+        loop_var: engine
+
+  handlers:
+    - name: Reload systemd
+      ansible.builtin.systemd:
+        daemon_reload: true
+
+    - name: Restart PostgreSQL
+      ansible.builtin.systemd:
+        name: "{{ postgresql_service }}"
+        state: restarted
+
+    - name: Restart MySQL
+      ansible.builtin.systemd:
+        name: "{{ mysql_service }}"
+        state: restarted

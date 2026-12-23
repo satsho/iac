@@ -1,0 +1,14 @@
+---
+# Ubuntu 24.04: PostgreSQL 16 / MySQL 8.0 / XtraBackup 8.0(すべてUbuntuのリポジトリ)
+backup_packages: [zstd, xfsprogs, unzip, tar, logrotate, util-linux]
+postgresql_packages: [postgresql-16]
+postgresql_service: postgresql
+postgresql_conf_dropin: /etc/postgresql/16/main/conf.d/db-backup.conf
+mysql_packages: [mysql-server, percona-xtrabackup]
+mysql_service: mysql
+mysql_conf_dropin: /etc/mysql/mysql.conf.d/zz-db-backup.cnf
+mysql_socket: /var/run/mysqld/mysqld.sock
+# データディレクトリの外にある設定ファイル。フルと一緒に保存する
+backup_config_paths:
+  postgresql: /etc/postgresql
+  mysql: /etc/mysql

@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Full backup of %i
+Wants=network-online.target
+After=network-online.target {{ postgresql_service }}.service {{ mysql_service }}.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/db-backup %i full
+TimeoutStartSec=12h
+# DB本体の処理を優先する
+Nice=10
+IOSchedulingClass=best-effort
+IOSchedulingPriority=7

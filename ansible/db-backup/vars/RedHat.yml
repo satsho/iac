@@ -1,0 +1,16 @@
+---
+# RHEL 10: PostgreSQL 16 / MySQL 8.4(AppStream)、XtraBackup 8.4(Perconaのリポジトリ)
+backup_packages: [zstd, xfsprogs, unzip, tar, logrotate, util-linux, policycoreutils-python-utils]
+postgresql_packages: [postgresql-server, postgresql-contrib]
+postgresql_service: postgresql
+postgresql_data_dir: /var/lib/pgsql/data
+postgresql_conf_dropin: /var/lib/pgsql/data/db-backup.conf
+mysql_packages: [mysql8.4-server, percona-xtrabackup-84]
+mysql_service: mysqld
+mysql_conf_dropin: /etc/my.cnf.d/zz-db-backup.cnf
+mysql_socket: /var/lib/mysql/mysql.sock
+percona_baseurl: https://repo.percona.com/pxb-84-lts/yum/release/{{ ansible_facts['distribution_major_version'] }}/RPMS/$basearch
+percona_gpg_key: https://repo.percona.com/yum/PERCONA-PACKAGING-KEY
+backup_config_paths:
+  postgresql: ""
+  mysql: /etc/my.cnf /etc/my.cnf.d

@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Log backup of {{ engine }}
+
+[Timer]
+OnCalendar={{ backup_log_schedule }}
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target

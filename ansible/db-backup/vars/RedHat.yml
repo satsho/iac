@@ -9,9 +9,8 @@ mysql_packages: [mysql8.4-server, percona-xtrabackup-84]
 mysql_service: mysqld
 mysql_conf_dropin: /etc/my.cnf.d/zz-db-backup.cnf
 mysql_socket: /var/lib/mysql/mysql.sock
-percona_release_rpm: https://repo.percona.com/yum/percona-release-latest.noarch.rpm
+percona_baseurl: https://repo.percona.com/pxb-84-lts/yum/release/{{ ansible_facts['distribution_major_version'] }}/RPMS/$basearch
 percona_gpg_key: https://repo.percona.com/yum/PERCONA-PACKAGING-KEY
-percona_repository: pxb-84-lts
 backup_config_paths:
   postgresql: ""
   mysql: /etc/my.cnf /etc/my.cnf.d

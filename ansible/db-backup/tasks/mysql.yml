@@ -1,4 +1,6 @@
 ---
+# percona-releaseパッケージは使わない。$releaseverを使うため、subscription-managerで
+# リリースを10.2等に固定したホストではURLが存在しないものになる
 - name: Enable the Percona repository for XtraBackup
   when: ansible_facts['os_family'] == 'RedHat'
   block:
@@ -7,20 +9,21 @@
         key: "{{ percona_gpg_key }}"
         state: present
 
-    - name: Install the Percona repository package
-      ansible.builtin.dnf:
-        name: "{{ percona_release_rpm }}"
-        state: present
-
-    - name: Enable the XtraBackup repository
-      ansible.builtin.command: percona-release enable "{{ percona_repository }}" release
-      args:
-        creates: "/etc/yum.repos.d/percona-{{ percona_repository }}-release.repo"
+    - name: Add the XtraBackup repository
+      ansible.builtin.yum_repository:
+        name: percona-xtrabackup
+        description: Percona XtraBackup
+        baseurl: "{{ percona_baseurl }}"
+        gpgcheck: true
+        gpgkey: "{{ percona_gpg_key }}"
 
 - name: Install the MySQL packages
   ansible.builtin.package:
     name: "{{ mysql_packages }}"
     state: present
+  environment:
+    # XtraBackupのパッケージは、導入時にホストの情報をPerconaへ送る。それを止める
+    PERCONA_TELEMETRY_DISABLE: "1"
 
 - name: Create the MySQL backup directories
   ansible.builtin.file:

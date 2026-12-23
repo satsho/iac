@@ -15,8 +15,18 @@ DBのインストールから、フル・ログのバックアップ、S3への�
 
 | OS | PostgreSQL | MySQL / XtraBackup | 確認状況 |
 |---|---|---|---|
-| Ubuntu 24.04 | 16 | 8.0 / 8.0 | インストールから復元まで実行して確認済み(S3は互換サーバー、AppArmorは無効の環境) |
-| RHEL 10 | 16 | 8.4 / 8.4(Perconaのリポジトリ) | **実機では未確認**(パッケージが配布されていることだけ確認)。本番の前に、検証機でインストールから復元まで通すこと(特にSELinuxと、`pg_basebackup` のzstd圧縮) |
+| RHEL 10 | 16 | 8.4 / 8.4(Perconaのリポジトリ) | 互換のRocky Linux 10.3で、インストールから復元まで実行して確認済み。SELinuxはポリシーとの照合だけ(下記) |
+| Ubuntu 24.04 | 16 | 8.0 / 8.0 | インストールから復元まで実行して確認済み。AppArmorは無効の環境 |
+
+どちらも、S3は互換サーバーで確認した。確認はコンテナで行ったため、**SELinuxをenforcingにした実機では
+未確認**。初回は、次のコマンドで拒否が出ていないことを見る。
+
+```bash
+ausearch -m avc -ts today | grep -E 'postgres|mysqld'
+```
+
+RHELでは `repo.percona.com`(XtraBackup)と `awscli.amazonaws.com`(AWS CLI)からも取得する。
+外向き通信を絞っているホストでは、この2つとS3を許可しておく。
 
 ## 使い方
 

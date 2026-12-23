@@ -65,3 +65,11 @@
   ansible.builtin.systemd:
     name: "{{ backup_mount_unit.stdout }}"
     state: started
+
+# 作りたてのファイルシステムのルートにはSELinuxラベルが無い(unlabeled_t)。
+# そのままだとPostgreSQLがこのディレクトリを通れず、WALを書き出せない
+- name: Label the root of the backup volume
+  ansible.builtin.command: restorecon -v "{{ backup_root }}"
+  register: backup_root_restorecon
+  changed_when: backup_root_restorecon.stdout | length > 0
+  when: ansible_facts['selinux']['status'] | default('disabled') == 'enabled'

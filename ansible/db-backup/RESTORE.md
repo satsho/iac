@@ -57,6 +57,8 @@ SERIES=$(sed -nE 's/^(system_identifier|server_uuid)=//p' $SRC/$ENGINE/full/$ID/
 aws s3 cp --recursive --only-show-errors $S3/log/$ENGINE/$DBHOST/$SERIES $SRC/$ENGINE/log/$SERIES
 chmod 0755 $SRC
 chgrp -R ${ENGINE/postgresql/postgres} $SRC/$ENGINE && chmod -R g+rX,o= $SRC/$ENGINE
+# SELinux: 復元中のPostgreSQLがWALを読めるようにする
+if [ $ENGINE = postgresql ] && selinuxenabled 2>/dev/null; then chcon -R -t postgresql_db_t $SRC/$ENGINE; fi
 ```
 
 以降の手順の `SRC=/backup` を `SRC=/backup/restore` に読み替える。
@@ -71,12 +73,11 @@ chgrp -R ${ENGINE/postgresql/postgres} $SRC/$ENGINE && chmod -R g+rX,o= $SRC/$EN
 ### P0. 変数を決める
 
 ```bash
-# Ubuntu 24.04
-PGDATA=/var/lib/postgresql/16/main
-PGBIN=/usr/lib/postgresql/16/bin
+PGDATA=/var/lib/pgsql/data
+PGBIN=/usr/bin
 ```
 
-RHEL 10では `PGDATA=/var/lib/pgsql/data`、`PGBIN=/usr/bin`。
+Ubuntu 24.04では `PGDATA=/var/lib/postgresql/16/main`、`PGBIN=/usr/lib/postgresql/16/bin`。
 
 ```bash
 SRC=/backup                                 # S3から取り寄せたときは /backup/restore
@@ -246,8 +247,9 @@ ID=20261223T040436Z                         # 選んだID
 FULL=$SRC/mysql/full/$ID
 BINLOG=$SRC/mysql/log/$(sed -n 's/^server_uuid=//p' $FULL/backup.info)
 WORK=/var/lib/mysql-restore                 # /var/lib/mysql と同じファイルシステム
-SERVICE=mysql                               # RHEL 10では mysqld
-CONFD=/etc/mysql/mysql.conf.d               # RHEL 10では /etc/my.cnf.d
+SERVICE=mysqld                              # Ubuntuでは mysql
+CONFD=/etc/my.cnf.d                         # Ubuntuでは /etc/mysql/mysql.conf.d
+MYSQLD=/usr/libexec/mysqld                  # Ubuntuでは /usr/sbin/mysqld
 (cd $FULL && sha256sum -c SHA256SUMS)       # 全部OKになること
 ```
 
@@ -344,7 +346,7 @@ fi
 ```bash
 TARGET='2026-12-23 13:05:00'
 chown -R mysql:mysql $WORK
-runuser -u mysql -- mysqld --no-defaults --datadir=$WORK --socket=$WORK/restore.sock \
+runuser -u mysql -- $MYSQLD --no-defaults --datadir=$WORK --socket=$WORK/restore.sock \
   --pid-file=$WORK/restore.pid --log-error=$WORK/restore.err --skip-networking --mysqlx=OFF --skip-log-bin &
 until mysqladmin -uroot --socket=$WORK/restore.sock ping 2>/dev/null; do sleep 1; done
 set -o pipefail

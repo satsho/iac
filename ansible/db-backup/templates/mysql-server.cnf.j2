@@ -1,0 +1,10 @@
+# {{ ansible_managed }}
+[mysqld]
+server_id = {{ mysql_server_id }}
+log_bin = binlog
+binlog_format = ROW
+# コミットごとにディスクへ書く(DBが落ちても、コミット済みの分は失わない)
+sync_binlog = 1
+innodb_flush_log_at_trx_commit = 1
+# サーバー側にも{{ backup_retention_days }}日残す。取得が止まっても、この間に直せば抜けは出ない
+binlog_expire_logs_seconds = {{ backup_retention_days * 86400 }}

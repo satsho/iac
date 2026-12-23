@@ -1,0 +1,31 @@
+#!/bin/bash
+# PostgreSQLの archive_command: WALを圧縮して専用領域へ書き出す(postgresユーザーで動く)。
+#   archive_command = '/usr/local/bin/pg-archive-wal "%p" "%f" <出力先>'
+#
+# 0以外で終わるとPostgreSQLはWALを消さずに再試行するので、確実に書けたときだけ0を返す。
+set -euo pipefail
+umask 027
+src=$1 name=$2 root=$3
+
+# マウントが外れているとこのディレクトリが無いので、ここで止まる
+[[ -d $root ]] || { echo "pg-archive-wal: $root does not exist" >&2; exit 1; }
+
+# クラスタを作り直すとWALの連番が1に戻る。前のクラスタのWALを上書きしないよう、
+# system identifier(global/pg_controlの先頭8バイト)ごとに分ける
+sysid=$(od -An -N8 -tu8 global/pg_control | tr -d ' ')
+dir="$root/$sysid"
+dest="$dir/$name.zst"
+mkdir -p "$dir"
+
+if [[ -e $dest ]]; then
+  # 書き出し直後にDBが落ちると同じWALがもう一度来る。中身が同じなら成功でよい
+  zstd -dqc "$dest" | cmp -s - "$src" && exit 0
+  echo "pg-archive-wal: $dest already exists with different content" >&2
+  exit 1
+fi
+
+tmp="$dir/.$name.tmp"
+zstd -q -c "$src" >"$tmp"
+sync "$tmp"
+mv "$tmp" "$dest"
+sync "$dir"

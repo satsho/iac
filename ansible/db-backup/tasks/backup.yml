@@ -1,0 +1,83 @@
+---
+# バックアップのスクリプト・設定・systemdユニットを置く(DBには触らない)
+- name: Check whether the AWS CLI is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/aws
+  register: aws_cli
+
+- name: Create a temporary directory for the AWS CLI installer
+  ansible.builtin.tempfile:
+    state: directory
+  register: aws_cli_tmp
+  when: not aws_cli.stat.exists
+  changed_when: false
+
+- name: Download the AWS CLI v2
+  ansible.builtin.unarchive:
+    src: "https://awscli.amazonaws.com/awscli-exe-linux-{{ ansible_facts['architecture'] }}.zip"
+    dest: "{{ aws_cli_tmp.path }}"
+    remote_src: true
+  when: not aws_cli.stat.exists
+
+- name: Install the AWS CLI v2
+  ansible.builtin.command: "{{ aws_cli_tmp.path }}/aws/install"
+  args:
+    creates: /usr/local/bin/aws
+  when: not aws_cli.stat.exists
+
+- name: Remove the AWS CLI installer
+  ansible.builtin.file:
+    path: "{{ aws_cli_tmp.path }}"
+    state: absent
+  when: not aws_cli.stat.exists
+  changed_when: false
+
+- name: Create the script and configuration directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: /usr/local/lib/db-backup, mode: "0755"}
+    - {path: /etc/db-backup, mode: "0750"}
+    - {path: /var/log/db-backup, mode: "0755"}
+
+- name: Install the backup command
+  ansible.builtin.copy:
+    src: "{{ item.src }}"
+    dest: "{{ item.dest }}"
+    mode: "0755"
+  loop:
+    - {src: db-backup, dest: /usr/local/sbin/db-backup}
+    - {src: pg-archive-wal, dest: /usr/local/bin/pg-archive-wal}
+
+- name: Install the backup modules
+  ansible.builtin.copy:
+    src: lib/
+    dest: /usr/local/lib/db-backup/
+    mode: "0644"
+
+- name: Install the backup configuration
+  ansible.builtin.template:
+    src: db-backup.conf.j2
+    dest: /etc/db-backup/db-backup.conf
+    mode: "0640"
+
+- name: Install the logrotate configuration
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/db-backup
+    mode: "0644"
+
+- name: Install the systemd services
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    mode: "0644"
+  loop: [db-backup-full@.service, db-backup-log@.service]
+  notify: Reload systemd
+
+- name: Apply the service changes to systemd
+  ansible.builtin.meta: flush_handlers

@@ -1,0 +1,86 @@
+---
+# Ubuntuはパッケージを入れるとクラスタが自動で作られる。その時の文字コード等を先に決めておく。
+# チェックサムを有効にすると、壊れたデータをフルバックアップの時点で検出できる。
+- name: Create the directory for the initial cluster options
+  ansible.builtin.file:
+    path: /etc/postgresql-common/createcluster.d
+    state: directory
+    mode: "0755"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Set the options for the initial cluster
+  ansible.builtin.copy:
+    dest: /etc/postgresql-common/createcluster.d/db-backup.conf
+    content: |
+      initdb_options = '--data-checksums --encoding=UTF8 --locale=C.UTF-8'
+    mode: "0644"
+  when: ansible_facts['os_family'] == 'Debian'
+
+- name: Install the PostgreSQL packages
+  ansible.builtin.package:
+    name: "{{ postgresql_packages }}"
+    state: present
+
+- name: Initialize the database cluster
+  ansible.builtin.command: postgresql-setup --initdb
+  args:
+    creates: "{{ postgresql_data_dir }}/PG_VERSION"
+  environment:
+    PGSETUP_INITDB_OPTIONS: --data-checksums --encoding=UTF8 --locale=C.UTF-8
+  when: ansible_facts['os_family'] == 'RedHat'
+
+- name: Create the PostgreSQL backup directories
+  ansible.builtin.file:
+    path: "{{ backup_root }}/postgresql{{ item.path }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: postgres
+    mode: "0750"
+  loop:
+    - {path: "", owner: root}
+    - {path: /full, owner: root}
+    - {path: /log, owner: postgres}
+
+# SELinux: PostgreSQL(postgresql_t)が専用領域にWALを書けるようにする
+- name: Label the PostgreSQL backup directories
+  when: ansible_facts['selinux']['status'] | default('disabled') == 'enabled'
+  block:
+    - name: Read the local SELinux file contexts
+      ansible.builtin.command: semanage fcontext --list --locallist --noheading
+      register: selinux_fcontexts
+      changed_when: false
+
+    - name: Add the SELinux file context
+      ansible.builtin.command: semanage fcontext -a -t postgresql_db_t "{{ backup_root }}/postgresql(/.*)?"
+      when: (backup_root ~ '/postgresql(/.*)?') not in selinux_fcontexts.stdout
+      changed_when: true
+
+    - name: Apply the SELinux file context
+      ansible.builtin.command: restorecon -Rv "{{ backup_root }}/postgresql"
+      register: postgresql_restorecon
+      changed_when: postgresql_restorecon.stdout | length > 0
+
+- name: Configure WAL archiving
+  ansible.builtin.template:
+    src: postgresql.conf.j2
+    dest: "{{ postgresql_conf_dropin }}"
+    owner: postgres
+    group: postgres
+    mode: "0640"
+  notify: Restart PostgreSQL
+
+- name: Include the backup settings from postgresql.conf
+  ansible.builtin.lineinfile:
+    path: "{{ postgresql_data_dir }}/postgresql.conf"
+    line: include_if_exists = 'db-backup.conf'
+  when: ansible_facts['os_family'] == 'RedHat'
+  notify: Restart PostgreSQL
+
+- name: Start PostgreSQL
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service }}"
+    enabled: true
+    state: started
+
+- name: Apply the PostgreSQL configuration
+  ansible.builtin.meta: flush_handlers

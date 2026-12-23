@@ -1,0 +1,35 @@
+# {{ ansible_managed }}
+# db-backup の設定(bashとして読み込む)
+BACKUP_ROOT={{ backup_root | quote }}
+BACKUP_HOST={{ inventory_hostname | quote }}
+LOG_DIR=/var/log/db-backup
+RETENTION_DAYS={{ backup_retention_days }}
+
+S3_BUCKET={{ backup_s3_bucket | quote }}
+S3_PREFIX={{ backup_s3_prefix | quote }}
+S3_STORAGE_CLASS={{ backup_s3_storage_class | quote }}
+S3_KMS_KEY_ID={{ backup_s3_kms_key_id | quote }}
+AWS_DEFAULT_REGION={{ backup_aws_region | quote }}
+{% if backup_aws_profile | length > 0 %}
+AWS_PROFILE={{ backup_aws_profile | quote }}
+{% endif %}
+{% if backup_s3_endpoint_url is defined %}
+AWS_ENDPOINT_URL={{ backup_s3_endpoint_url | quote }}
+{% endif %}
+AWS_RETRY_MODE=standard
+AWS_MAX_ATTEMPTS=3
+# 転送の再試行(aws CLI自身の再試行とは別)。n回目の失敗のあと RETRY_WAIT×n 秒待つ
+RETRY_COUNT=3
+RETRY_WAIT=10
+
+PG_PORT={{ postgresql_port }}
+PG_COMPRESS=client-zstd:3
+# WALの書き出しを待つ秒数
+PG_ARCHIVE_WAIT=120
+XTRABACKUP_PARALLEL=2
+
+# フルと一緒に保存する設定ファイル
+case $ENGINE in
+  postgresql) CONFIG_PATHS={{ backup_config_paths.postgresql | quote }} ;;
+  mysql) CONFIG_PATHS={{ backup_config_paths.mysql | quote }} ;;
+esac

@@ -1,0 +1,67 @@
+---
+# バックアップ専用領域を backup_root にマウントする
+- name: Check that the backup device exists
+  ansible.builtin.stat:
+    path: "{{ backup_device }}"
+  register: backup_device_stat
+
+- name: Fail when the backup device is missing
+  ansible.builtin.assert:
+    that: backup_device_stat.stat.exists
+    fail_msg: "{{ backup_device }} がありません。lsblk で確認してください"
+
+# -p: キャッシュを使わず、パーティションテーブルも含めて中身を見る(rc=2は何も無いディスク)
+- name: Look for existing data on the backup device
+  ansible.builtin.command: blkid -p "{{ backup_device }}"
+  register: backup_device_probe
+  changed_when: false
+  failed_when: backup_device_probe.rc not in [0, 2]
+
+- name: Format the backup device only when it is blank
+  ansible.builtin.command: mkfs.xfs "{{ backup_device }}"
+  when: backup_device_probe.rc == 2
+  changed_when: true
+
+- name: Read the filesystem UUID
+  ansible.builtin.command: blkid -p -s UUID -o value "{{ backup_device }}"
+  register: backup_fs_uuid
+  changed_when: false
+
+- name: Read the filesystem type
+  ansible.builtin.command: blkid -p -s TYPE -o value "{{ backup_device }}"
+  register: backup_fs_type
+  changed_when: false
+
+- name: Fail when the device holds something other than a filesystem
+  ansible.builtin.assert:
+    that: backup_fs_type.stdout in ['xfs', 'ext4']
+    fail_msg: "{{ backup_device }} に別のデータがあるため中止しました: {{ backup_device_probe.stdout }}"
+
+- name: Create the mount point
+  ansible.builtin.file:
+    path: "{{ backup_root }}"
+    state: directory
+    mode: "0755"
+
+# nofail: 専用領域が壊れてもOSとDBは起動させる(バックアップは preflight で失敗する)
+- name: Mount the backup volume on boot
+  ansible.builtin.lineinfile:
+    path: /etc/fstab
+    regexp: '\s{{ backup_root }}\s'
+    line: "UUID={{ backup_fs_uuid.stdout }} {{ backup_root }} {{ backup_fs_type.stdout }} defaults,nofail 0 2"
+    create: true
+    mode: "0644"
+  notify: Reload systemd
+
+- name: Apply the fstab change to systemd
+  ansible.builtin.meta: flush_handlers
+
+- name: Read the name of the mount unit
+  ansible.builtin.command: systemd-escape --path --suffix=mount "{{ backup_root }}"
+  register: backup_mount_unit
+  changed_when: false
+
+- name: Mount the backup volume
+  ansible.builtin.systemd:
+    name: "{{ backup_mount_unit.stdout }}"
+    state: started

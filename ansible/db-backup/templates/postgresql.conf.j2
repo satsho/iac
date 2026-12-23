@@ -1,0 +1,6 @@
+# {{ ansible_managed }}
+port = {{ postgresql_port }}
+wal_level = replica
+max_wal_senders = 10
+archive_mode = on
+archive_command = '/usr/local/bin/pg-archive-wal "%p" "%f" {{ backup_root }}/postgresql/log'

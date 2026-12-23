@@ -129,6 +129,36 @@ DBホストに要る権限は書き込みだけ。サーバーが乗っ取られ
 }
 ```
 
+### S3互換ストレージ
+
+AWS以外でも、S3互換ならよい。`vars.yml` に接続先を書く。
+
+```yaml
+backup_s3_endpoint_url: https://<アカウントID>.r2.cloudflarestorage.com
+backup_aws_region: auto
+```
+
+アクセスキーは `vars.yml` に書かず、暗号化した `secrets.yml` に置く(コミットの対象外にしてある)。
+
+```bash
+ansible-vault create secrets.yml     # backup_s3_access_key と backup_s3_secret_key を書く
+ansible-playbook -i inventory.ini site.yml --ask-vault-pass
+```
+
+`secrets.yml` があれば自動で読む。キーはDBホストの `/etc/db-backup/s3-credentials`(rootだけが読める)に入る。
+
+選ぶときに見ること:
+
+- **DBと同じ物理サーバーに置かない。** 同じKVMホストのVMに置くと、ホストの故障でDBとバックアップを同時に失う。
+- ライフサイクル(期限での削除)と、`AbortIncompleteMultipartUpload` に対応しているか。
+- 書き込みだけのキーを作れるか。作れないなら、バケットのロックかバージョニングで消去・上書きを防ぐ。
+- 最低保管日数の料金が無いか。14日で消しても、それより長い日数分を請求するサービスがある。
+- 接続先は `https://` にする。`http://` だと、DBの中身が暗号化されずにネットワークを流れる。
+
+SSE-KMS(`backup_s3_kms_key_id`)と `backup_s3_storage_class` は、対応している製品でだけ使う。
+
+### AWSの認証と暗号化
+
 SSE-KMSを使うなら、キーへの `kms:GenerateDataKey` と `kms:Decrypt` も足す。認証情報は、EC2ならインスタンスロール、
 自宅サーバーならSSM Hybrid Activationの一時クレデンシャル(`/root/.aws/credentials` に自動で入る)を使い、
 アクセスキーは置かない。

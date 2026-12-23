@@ -6,3 +6,4 @@ tfplan
 crash.log
 crash.*.log
 ansible/db-backup/inventory.ini
+ansible/db-backup/secrets.yml

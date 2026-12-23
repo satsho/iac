@@ -45,6 +45,10 @@
 ENGINE=postgresql                           # または mysql
 S3=s3://<バケット>/db-backup
 DBHOST=db01                                 # バックアップを取ったホスト(inventoryの名前)
+# S3互換ストレージなら、次の3行も実行する(AWSなら不要)
+# export AWS_ENDPOINT_URL=https://<接続先> AWS_DEFAULT_REGION=<リージョン>
+# export AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+# aws configure                             # 復元用(読み取り)のキーを入れる
 aws s3 ls $S3/full/$ENGINE/$DBHOST/         # 使うフルのIDを選ぶ(UTC)
 ```
 

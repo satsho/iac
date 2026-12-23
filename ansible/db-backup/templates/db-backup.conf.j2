@@ -13,8 +13,14 @@ AWS_DEFAULT_REGION={{ backup_aws_region | quote }}
 {% if backup_aws_profile | length > 0 %}
 AWS_PROFILE={{ backup_aws_profile | quote }}
 {% endif %}
-{% if backup_s3_endpoint_url is defined %}
+{% if backup_s3_access_key | length > 0 %}
+AWS_SHARED_CREDENTIALS_FILE=/etc/db-backup/s3-credentials
+{% endif %}
+{% if backup_s3_endpoint_url | length > 0 %}
 AWS_ENDPOINT_URL={{ backup_s3_endpoint_url | quote }}
+# AWS CLIが既定で付ける新しいチェックサムを、受け付けないS3互換ストレージがある
+AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
 {% endif %}
 AWS_RETRY_MODE=standard
 AWS_MAX_ATTEMPTS=3

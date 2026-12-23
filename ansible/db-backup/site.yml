@@ -7,14 +7,22 @@
   vars_files:
     - vars.yml
   tasks:
+    # S3のアクセスキー(ansible-vaultで暗号化したファイル)。使わないなら無くてよい
+    - name: Load the secrets
+      ansible.builtin.include_vars: secrets.yml
+      when: (playbook_dir ~ '/secrets.yml') is file
+      no_log: true
+
     - name: Check the required settings
       ansible.builtin.assert:
         that:
           - backup_s3_bucket | length > 0
           - backup_device | length > 0
+          - (backup_s3_access_key | length > 0) == (backup_s3_secret_key | length > 0)
+          - not (backup_s3_access_key | length > 0 and backup_aws_profile | length > 0)
           - db_engines | difference(['postgresql', 'mysql']) | length == 0
           - ansible_facts['os_family'] in ['Debian', 'RedHat']
-        fail_msg: vars.yml の backup_device / backup_s3_bucket / db_engines を確認してください
+        fail_msg: vars.yml の backup_device / backup_s3_bucket / db_engines / S3のキー を確認してください
 
     - name: Load the OS specific variables
       ansible.builtin.include_vars: "vars/{{ ansible_facts['os_family'] }}.yml"

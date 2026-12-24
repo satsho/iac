@@ -1,10 +1,13 @@
 # PostgreSQL / MySQL のインストールとバックアップ
 
-DBのインストールから、フル・ログのバックアップ、S3への転送までを設定するplaybook。
-復元は [RESTORE.md](RESTORE.md)(シナリオ別の手順)。
+DBのインストールから、フル・ログのバックアップ、別の場所への転送までを設定するplaybook。
+PostgreSQLとMySQLは別々のサーバーに入れる前提で、playbookも設定も分けてある。
 
 | | PostgreSQL | MySQL |
 |---|---|---|
+| playbook | `postgresql.yml` | `mysql.yml` |
+| 設定 | `vars/postgresql.yml` | `vars/mysql.yml` |
+| 復元手順 | [RESTORE-postgresql.md](RESTORE-postgresql.md) | [RESTORE-mysql.md](RESTORE-mysql.md) |
 | フル(1日1回) | `pg_basebackup` | Percona XtraBackup |
 | ログ(5分おき) | WAL(`archive_command` + `pg_switch_wal()`) | バイナリログ(`FLUSH BINARY LOGS`) |
 | 既定の時刻 | 02:10 | 03:10 |
@@ -13,34 +16,65 @@ DBのインストールから、フル・ログのバックアップ、S3への�
 
 ## 動作環境
 
-| OS | PostgreSQL | MySQL / XtraBackup | 確認状況 |
-|---|---|---|---|
-| RHEL 10 | 16 | 8.4 / 8.4(Perconaのリポジトリ) | 互換のRocky Linux 10.3で、インストールから復元まで実行して確認済み。SELinuxはポリシーとの照合だけ(下記) |
+RHEL 10だけ。PostgreSQL 16、MySQL 8.4、Percona XtraBackup 8.4を入れる。
 
-S3は互換サーバーで確認した。確認はコンテナで行ったため、**SELinuxをenforcingにした実機では
-未確認**。初回は、次のコマンドで拒否が出ていないことを見る。
+インターネットへは、RHELのリポジトリのほかに、MySQLだけ `repo.percona.com`(XtraBackup)へ出る。
+
+確認状況:
+
+- 互換のRocky Linux 10.3のコンテナで、DBを1つだけ入れたサーバーと、両方入れたサーバーを試した。
+  転送はS3互換サーバーとOpenSSHのSFTPサーバーで確認した
+- RHEL 10の実機(SELinux enforcing)では、DBごとに分ける前の版で、手元への取得まで確認した。
+  **転送は実機では未確認。** 初回は、次のコマンドで拒否が出ていないことを見る
 
 ```bash
-ausearch -m avc -ts today | grep -E 'postgres|mysqld'
+ausearch -m avc -ts today
 ```
-
-RHELでは `repo.percona.com`(XtraBackup)と `awscli.amazonaws.com`(AWS CLI)からも取得する。
-外向き通信を絞っているホストでは、この2つとS3を許可しておく。
 
 ## 使い方
 
 1. `inventory.example.ini` を `inventory.ini` にコピーして、接続先を書く
-2. `vars.yml` の `backup_device`(専用ディスク)と `backup_s3_bucket` を書く。片方のDBだけなら `db_engines` を変える
-3. DBホストから、S3に書けるようにする(下の「S3」)
-4. 実行する
+2. `secrets.yml` を作り、環境ごとの値を書く(`vars/` の同じ名前の値より優先される)
 
    ```bash
-   ansible-playbook -i inventory.ini site.yml
+   ansible-vault create secrets.yml
+   ```
+
+   最低限要るのは `backup_device`(専用ディスク)だけ。転送するなら、下の「転送」の値も書く。
+   DBごとに変える値は、`secrets-postgresql.yml` と `secrets-mysql.yml` に分けて書ける(`secrets.yml` より優先される)
+3. 入れるDBの方を実行する
+
+   ```bash
+   ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass
+   ansible-playbook -i inventory.ini mysql.yml --ask-vault-pass
    ```
 
 何度流してもよい。初回は、最初のフルをすぐに裏で取り始める。
 **既に動いているDBのホストに流すと、設定変更のためにDBが再起動する。**
 `backup_device` は、何も入っていないときだけxfsでフォーマットする。xfs/ext4以外のデータがあれば中止する。
+xfs/ext4のデータがあれば**そのままマウントして使う**ので、別の用途のディスクを書かないこと。
+
+### 設定の場所
+
+| 変えたいもの | ファイル | 変数 |
+|---|---|---|
+| フルの時刻、ログの間隔 | `vars/<DB>.yml` | `backup_full_schedule`、`backup_log_schedule` |
+| 手元に残す日数 | `vars/<DB>.yml` | `backup_retention_days` |
+| 転送の方式と接続先 | `vars/common.yml` | `backup_transfer_*`、`backup_s3_*`、`backup_sftp_*` |
+| 再試行の回数と間隔 | `vars/common.yml` | `backup_transfer_retry_*` |
+| ログファイルを残す日数 | `vars/common.yml` | `backup_log_keep_days` |
+
+### 秘密の値の流れ
+
+ansible-vaultを読むのは**Ansibleだけ**。バックアップのスクリプトは読まない。
+
+1. `secrets.yml` は暗号化されたまま、Ansibleを実行する機械に置く
+2. 実行するときに、人がパスワードを入れる。Ansibleがその場で復号する
+3. DBサーバーの `/etc/db-backup/` に、**平文で**書く(rootと `db_backup` だけが読める)
+4. 夜中のバックアップは3を読む。だから、パスワードは要らない
+
+vaultのパスワードは、どのファイルにも保存されない。**パスワード管理ツールなどに控えておく。** 忘れると
+`secrets.yml` は開けないので、作り直して、キーも発行し直す。
 
 ## 構成
 
@@ -49,7 +83,9 @@ files/db-backup            入口。処理の順番だけを決める
 files/lib/common.sh        ログ出力、エラーハンドリング、再試行、二重起動の防止、容量チェック
 files/lib/postgresql.sh    取得(フル・ログ): PostgreSQL
 files/lib/mysql.sh         取得(フル・ログ): MySQL
-files/lib/transfer.sh      S3転送(フル・ログ)
+files/lib/transfer.sh      転送(フル・ログ)の共通部分
+files/lib/transfer-s3.sh   転送の方式: S3互換のオブジェクトストレージ
+files/lib/transfer-sftp.sh 転送の方式: SFTP
 files/lib/retention.sh     専用領域の世代整理
 files/pg-archive-wal       PostgreSQLのarchive_command
 files/*.sql                バックアップ専用のDBユーザー(PostgreSQL / MySQL)
@@ -70,9 +106,9 @@ systemctl list-timers 'db-backup-*'  # 次の実行時刻
 ## 失敗したときの動き
 
 - 途中の処理が失敗しても、残りの処理は続ける。1つでも失敗すれば、ジョブ全体を失敗として終わる。
-- S3に送れなかったものには送信済みの印(`.sent`)が付かず、次回の実行で送り直す。ログは5分後、フルは翌日
+- 転送できなかったものには送信済みの印(`.sent`)が付かず、次回の実行で送り直す。ログは5分後、フルは翌日
   (急ぐなら `transfer-full`)。
-- S3に送れていないものは、3日を過ぎても消さない。S3への転送が止まったままだと専用領域が埋まるので、
+- 転送できていないものは、3日を過ぎても消さない。転送が止まったままだと専用領域が埋まるので、
   失敗のログは放置しない。
 - 専用領域がマウントされていなければ、何も書かずに失敗する。
 - 前回のフルの1.2倍の空きが無ければ、フルを取らない(ログのバックアップを巻き込まないため)。
@@ -113,18 +149,18 @@ DBの `db_backup` にパスワードは無い。OSの `db_backup` がそのホ�
 | `/backup/postgresql/{full,log}` | db_backup | db_backup、postgres(復元のため) | db_backup |
 | `/backup/postgresql/incoming`(WALの受け取り口) | postgres | 同左とdb_backup | 同左とdb_backup |
 | `/var/log/db-backup` | db_backup | db_backup | db_backup |
-| `/etc/db-backup`(S3のキーを含む) | root | db_backup | rootだけ |
+| `/etc/db-backup`(転送用のキーを含む) | root | db_backup | rootだけ |
 | スクリプト、systemdのunit | root | 全員 | rootだけ |
 
 - `full/` と `log/` に、専用ユーザー以外が所有する・書けるファイルがあれば、バックアップを失敗にしてログに出す。
 - systemdの制限で、ジョブが書き込めるのは専用領域とログだけにしてある。
-- 機密情報はリポジトリに置かない。S3のキーは暗号化した `secrets.yml` に書く。DBホスト上のキーは平文だが、
-  rootと `db_backup` しか読めない。AWSのEC2ならインスタンスロールを使えば、キー自体が要らない。
+- 機密情報はリポジトリに置かない。転送用のキーは暗号化した `secrets.yml` に書く。DBホスト上のキーは平文だが、
+  rootと `db_backup` しか読めない。
 
 **この仕組みだけでは防げないこと:**
 
 - rootを取られたら、手元のバックアップもログもtimerも守れない。`db_backup` を取られたら、バックアップとログは
-  守れない。どちらもS3側の消去・上書き防止(下の「S3」)と、ログを別のサーバーへ送ることで備える。
+  守れない。どちらも転送先での消去・上書き防止(下の「転送」)と、ログを別のサーバーへ送ることで備える。
 - `sudo` で全部できるユーザーはrootと同じ。DBホストのsudoは絞る。
 - DBの管理者(`postgres`、MySQLの `root`)を取られたら、まだ保管庫に移っていない直近約5分のWALは改変できる。
 - 専用領域のバックアップは暗号化していない。ディスクの盗難に備えるなら、`backup_device` をLUKSの上に置く。
@@ -134,80 +170,76 @@ DBの `db_backup` にパスワードは無い。OSの `db_backup` がそのホ�
 専用領域では「過去3日の好きな時点に戻せる」ように残す。3日前の時点に戻すには、それより前のフルが
 1つ要るので、フルは最大4世代になる。専用領域の大きさの目安は `フル(圧縮後)×5 + 1日分のログ×4`。
 
-## S3
+## 転送
+
+`backup_transfer_method` で選ぶ。送る中身と置き場所の形は、どの方式でも同じ。
+
+| 値 | 送り先 |
+|---|---|
+| `none`(既定) | 送らない。サーバーが壊れるとバックアップも失うので、フルのたびに警告をログに出す |
+| `s3` | S3互換のオブジェクトストレージ |
+| `sftp` | SFTPサーバー |
 
 ```
-s3://<bucket>/db-backup/full/<engine>/<host>/<取得時刻UTC>/
-s3://<bucket>/db-backup/log/<engine>/<host>/<系列ID>/
+<送り先>/db-backup/full/<DB>/<ホスト>/<取得時刻UTC>/
+<送り先>/db-backup/log/<DB>/<ホスト>/<系列ID>/
 ```
 
-ライフサイクルは別途設定する。注意点:
+方式を足すときは、`files/lib/transfer-<方式>.sh` に `send_dir` という関数を1つ書く(`transfer.sh` の先頭に説明)。
+送り先を途中で変えても、送信済みの印が付いた古いものは送り直さない。送り直すなら、手元の `.sent` を消す。
 
-- ライフサイクルは「世代」ではなく**日数**で消す。日次なので14日=14世代になるが、バックアップが止まっていても
-  日数で消えていく。14日止まると全部無くなる。上の「動いていない」の監視が要る。
-- `full/` と `log/` は**同じ日数**にする。ログを先に消すと、古いフルは取得した時点にしか戻せない。
-- 途中で失敗したマルチパートアップロードを消すルール(`AbortIncompleteMultipartUpload`)も付ける。
-- バージョニングを有効にしているなら、古いバージョン(noncurrent)の期限も付ける。
+**送り先は、DBと同じ物理サーバーに置かない。** 同じKVMホストのVMに置くと、ホストの故障で両方を同時に失う。
 
-DBホストに要る権限は書き込みだけ。サーバーが乗っ取られても、S3のバックアップは読めず、消せない。
-**上書きはできる**ので、防ぐならバージョニングかObject Lockを使う。
-
-```json
-{
-  "Version": "2012-10-17",
-  "Statement": [{
-    "Effect": "Allow",
-    "Action": ["s3:PutObject", "s3:AbortMultipartUpload"],
-    "Resource": "arn:aws:s3:::<bucket>/db-backup/*"
-  }]
-}
-```
-
-### S3互換ストレージ
-
-AWS以外でも、S3互換ならよい。`vars.yml` に接続先を書く。
+### S3互換のオブジェクトストレージ
 
 ```yaml
-backup_s3_endpoint_url: https://<アカウントID>.r2.cloudflarestorage.com
-backup_aws_region: auto
+backup_transfer_method: s3
+backup_s3_endpoint_url: https://s3.example.com:9000
+backup_s3_bucket: <バケット>
+backup_s3_access_key: <キー>
+backup_s3_secret_key: <シークレット>
 ```
 
-アクセスキーは `vars.yml` に書かず、暗号化した `secrets.yml` に置く(コミットの対象外にしてある)。
+- 要る権限は書き込み(`s3:PutObject` と `s3:AbortMultipartUpload`)だけ。読み取りと削除は付けない。
+  書き込みだけでも**上書きはできる**ので、バケットのバージョニングかObject Lockで防ぐ。
+- 古い分はバケットのライフサイクルで消す。`full/` と `log/` は**同じ日数**にする。途中で失敗した
+  マルチパートアップロードを消すルールも付ける。使えるかどうかは製品によるので、先に確かめる。
+- ライフサイクルは「世代」ではなく**日数**で消す。バックアップが止まっていても消えていくので、
+  上の「動いていない」の監視が要る。
+- 接続先は `https://` だけ。検証でだけ、`backup_s3_allow_http: true` で `http://` を許可できる。
 
-```bash
-ansible-vault create secrets.yml     # backup_s3_access_key と backup_s3_secret_key を書く
-ansible-playbook -i inventory.ini site.yml --ask-vault-pass
+### SFTP
+
+```yaml
+backup_transfer_method: sftp
+backup_sftp_host: backup.example.com
+backup_sftp_user: dbbackup
+backup_sftp_path: /upload
+backup_sftp_host_key: ssh-ed25519 AAAA...
+backup_sftp_private_key: |
+  -----BEGIN OPENSSH PRIVATE KEY-----
+  ...
+  -----END OPENSSH PRIVATE KEY-----
 ```
 
-`secrets.yml` があれば自動で読む。キーはDBホストの `/etc/db-backup/s3-credentials`(rootと `db_backup` だけが読める)に入る。
-
-選ぶときに見ること:
-
-- **DBと同じ物理サーバーに置かない。** 同じKVMホストのVMに置くと、ホストの故障でDBとバックアップを同時に失う。
-- ライフサイクル(期限での削除)と、`AbortIncompleteMultipartUpload` に対応しているか。
-- 書き込みだけのキーを作れるか。作れないなら、バケットのロックかバージョニングで消去・上書きを防ぐ。
-- 最低保管日数の料金が無いか。14日で消しても、それより長い日数分を請求するサービスがある。
-- 接続先は `https://` にする。`http://` だとDBの中身が平文で流れるので、playbookが止まる
-  (検証だけなら `backup_s3_allow_http: true` で許可できる)。
-
-SSE-KMS(`backup_s3_kms_key_id`)と `backup_s3_storage_class` は、対応している製品でだけ使う。
-
-### AWSの認証と暗号化
-
-SSE-KMSを使うなら、キーへの `kms:GenerateDataKey` と `kms:Decrypt` も足す。認証情報は、EC2ならインスタンスロールを使い、
-アクセスキーは置かない。それ以外は、書き込みだけのキーを `secrets.yml` に書く。
-SSM Hybrid Activationの一時クレデンシャル(`/root/.aws/credentials`)はrootしか読めないので、使えない。
+- 認証は、パスフレーズ無しの専用の鍵だけに対応する(`ssh-keygen -t ed25519 -N '' -f db-backup-key`)。
+- `backup_sftp_host_key` は、SFTPサーバーの `/etc/ssh/ssh_host_ed25519_key.pub` の先頭2つを書く。違うサーバーに
+  つながったら、送らずに失敗する。
+- **古い分は自動で消えない。** SFTPにはライフサイクルが無いので、SFTPサーバー側で、日数を過ぎたファイルを消す
+  処理を用意する。DBサーバーからは消さない(DBサーバーが乗っ取られたときに、消されないため)。
+- OpenSSHのサーバーなら、`ForceCommand internal-sftp -P remove,rmdir` で削除を禁止できる。**上書きは防げない**ので、
+  サーバー側でスナップショットなどを取る。
 
 ## 設計の見直し(AWS Well-Architected Framework)
 
 | 柱 | できていること | 残っていること(決める人が要る) |
 |---|---|---|
 | 運用上の優秀性 | 構築はコード化、結果は1行のログ、復元手順はシナリオ別 | 監視の設定。ログを別のサーバーへ送る |
-| セキュリティ | 専用ユーザー、最小権限、通信はHTTPSだけ、改変の検知 | バケットのバージョニングかObject Lock、公開ブロック、HTTPS以外の拒否。できればDBと別のAWSアカウントに置く |
-| 信頼性(REL09、REL13) | 自動取得、チェックサム、再試行、送れるまで消さない、S3だけからの復元を確認済み | **RTO(何時間で戻すか)を決める。** RPOは約5分。復元訓練を月1回行い、時間を測る |
+| セキュリティ | 専用ユーザー、最小権限、通信は暗号化(HTTPS、SSH)だけ、改変の検知 | 転送先での上書き・削除の防止(バージョニング、Object Lock、スナップショット)。DBと別の管理者にする |
+| 信頼性(REL09、REL13) | 自動取得、チェックサム、再試行、送れるまで消さない、転送先のデータだけからの復元を確認済み | **RTO(何時間で戻すか)を決める。** RPOは約5分。復元訓練を月1回行い、時間を測る |
 | パフォーマンス効率 | DBを止めない。圧縮、CPUとディスクの優先度を下げる、フルの時刻をずらす | 本番と同じ量のデータで、時間と負荷を測る |
-| コスト最適化 | 圧縮、手元は3日分だけ、14日で消すのでSTANDARDが適切 | ライフサイクル、途中で失敗した転送の削除、料金アラート |
-| 持続可能性 | 圧縮、期限切れを消す、変更が無ければWALを送らない | 14日の保存が本当に要るかを見直す |
+| コスト最適化 | 圧縮、手元は3日分だけ、転送先でも期限で消す | ライフサイクル、途中で失敗した転送の削除 |
+| 持続可能性 | 圧縮、期限切れを消す、変更が無ければWALを送らない | 転送先での保存日数が本当に要るかを見直す |
 
 この仕組みは「バックアップと復元」の方式で、戻すまでに時間がかかる。数分で戻す必要があるなら、レプリカが要る。
 

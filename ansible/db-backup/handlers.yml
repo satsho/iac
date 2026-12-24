@@ -1,0 +1,23 @@
+---
+- name: Reload systemd
+  ansible.builtin.systemd:
+    daemon_reload: true
+
+- name: Create the lock directory
+  ansible.builtin.command: systemd-tmpfiles --create /etc/tmpfiles.d/db-backup.conf
+  changed_when: true
+
+- name: Restart PostgreSQL
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service }}"
+    state: restarted
+
+- name: Reload PostgreSQL
+  ansible.builtin.systemd:
+    name: "{{ postgresql_service }}"
+    state: reloaded
+
+- name: Restart MySQL
+  ansible.builtin.systemd:
+    name: "{{ mysql_service }}"
+    state: restarted

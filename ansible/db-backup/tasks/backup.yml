@@ -1,37 +1,5 @@
 ---
 # バックアップのスクリプト・設定・systemdユニットを置く(DBには触らない)
-- name: Check whether the AWS CLI is installed
-  ansible.builtin.stat:
-    path: /usr/local/bin/aws
-  register: aws_cli
-
-- name: Create a temporary directory for the AWS CLI installer
-  ansible.builtin.tempfile:
-    state: directory
-  register: aws_cli_tmp
-  when: not aws_cli.stat.exists
-  changed_when: false
-
-- name: Download the AWS CLI v2
-  ansible.builtin.unarchive:
-    src: "https://awscli.amazonaws.com/awscli-exe-linux-{{ ansible_facts['architecture'] }}.zip"
-    dest: "{{ aws_cli_tmp.path }}"
-    remote_src: true
-  when: not aws_cli.stat.exists
-
-- name: Install the AWS CLI v2
-  ansible.builtin.command: "{{ aws_cli_tmp.path }}/aws/install"
-  args:
-    creates: /usr/local/bin/aws
-  when: not aws_cli.stat.exists
-
-- name: Remove the AWS CLI installer
-  ansible.builtin.file:
-    path: "{{ aws_cli_tmp.path }}"
-    state: absent
-  when: not aws_cli.stat.exists
-  changed_when: false
-
 # バックアップ専用のユーザー。ログインできず、パスワードもsudoも無い
 - name: Create the backup user
   ansible.builtin.user:
@@ -57,43 +25,41 @@
 
 - name: Install the backup command
   ansible.builtin.copy:
-    src: "{{ item.src }}"
-    dest: "{{ item.dest }}"
+    src: db-backup
+    dest: /usr/local/sbin/db-backup
     mode: "0755"
-  loop:
-    - {src: db-backup, dest: /usr/local/sbin/db-backup}
-    - {src: pg-archive-wal, dest: /usr/local/bin/pg-archive-wal}
 
 - name: Install the backup modules
   ansible.builtin.copy:
-    src: lib/
-    dest: /usr/local/lib/db-backup/
+    src: "lib/{{ item }}.sh"
+    dest: "/usr/local/lib/db-backup/{{ item }}.sh"
     mode: "0644"
-
-- name: Install the backup configuration
-  ansible.builtin.template:
-    src: db-backup.conf.j2
-    dest: /etc/db-backup/db-backup.conf
-    owner: root
-    group: db_backup
-    mode: "0640"
+  loop: [common, retention, transfer, transfer-s3, transfer-sftp, "{{ engine }}"]
 
 # 専用ユーザーは読めるが、書き換えられない
-- name: Install the S3 access key
+- name: Install the backup configuration
   ansible.builtin.template:
-    src: s3-credentials.j2
-    dest: /etc/db-backup/s3-credentials
+    src: backup.conf.j2
+    dest: "/etc/db-backup/backup-{{ engine }}.conf"
     owner: root
     group: db_backup
     mode: "0640"
-  when: backup_s3_access_key | length > 0
+
+- name: Install the transfer credentials
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/db-backup/{{ item }}-{{ engine }}"
+    owner: root
+    group: db_backup
+    mode: "0640"
+  loop: "{{ backup_transfer_files[backup_transfer_method] }}"
   no_log: true
 
-- name: Remove the S3 access key when it is not used
+- name: Remove the credentials of the other transfer methods
   ansible.builtin.file:
-    path: /etc/db-backup/s3-credentials
+    path: "/etc/db-backup/{{ item }}-{{ engine }}"
     state: absent
-  when: backup_s3_access_key | length == 0
+  loop: "{{ backup_transfer_files.values() | flatten | difference(backup_transfer_files[backup_transfer_method]) }}"
 
 - name: Install the logrotate configuration
   ansible.builtin.template:

@@ -1,0 +1,29 @@
+---
+# MySQL のインストールと、バックアップ(フル・ログ・転送)の設定。
+# 何度流してもよい。設定が変わったときだけDBを再起動する。
+- name: Install MySQL and its backup jobs
+  hosts: mysql
+  become: true
+  vars:
+    engine: mysql
+  vars_files:
+    - vars/common.yml
+    - vars/mysql.yml
+    - vars/rhel10.yml
+  tasks:
+    - name: Check the settings and prepare the backup volume
+      ansible.builtin.import_tasks: tasks/prepare.yml
+
+    # WALの書き出し先とスクリプトは、DBの設定を変える前に置いておく
+    - name: Install the backup scripts
+      ansible.builtin.import_tasks: tasks/backup.yml
+
+    - name: Install MySQL
+      ansible.builtin.import_tasks: tasks/mysql.yml
+
+    - name: Start the backup timers
+      ansible.builtin.import_tasks: tasks/timers.yml
+
+  handlers:
+    - name: Load the handlers
+      ansible.builtin.import_tasks: handlers.yml

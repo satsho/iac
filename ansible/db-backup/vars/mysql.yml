@@ -1,0 +1,16 @@
+---
+# MySQL の設定。転送など共通の設定は vars/common.yml。
+
+# バックアップ専用のディスク(またはパーティション、LV)。/dev/sdb等は再起動で入れ替わることがあるので
+# /dev/disk/by-id/... を書く。何も入っていないときだけxfsでフォーマットする。
+backup_device: ""  # TODO 例: /dev/disk/by-id/virtio-db-backup
+
+# 手元に残す日数。過去この日数の、好きな時点に戻せる
+# 変えるとMySQLが再起動する(サーバー側に残すバイナリログの日数も、これに合わせるため)
+backup_retention_days: 3
+
+# 取得の時刻(systemdのOnCalendar形式。systemd-analyze calendar で確かめられる)
+backup_full_schedule: "*-*-* 03:10:00"
+backup_log_schedule: "*:0/5"
+
+mysql_server_id: 1

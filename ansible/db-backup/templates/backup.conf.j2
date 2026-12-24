@@ -1,0 +1,38 @@
+# {{ ansible_managed }}
+# {{ engine }} のバックアップの設定(bashとして読み込む)
+BACKUP_ROOT={{ backup_root | quote }}
+BACKUP_HOST={{ inventory_hostname | quote }}
+LOG_DIR=/var/log/db-backup
+RETENTION_DAYS={{ backup_retention_days }}
+
+TRANSFER_METHOD={{ backup_transfer_method }}
+TRANSFER_PREFIX={{ backup_transfer_prefix | quote }}
+RETRY_COUNT={{ backup_transfer_retry_count }}
+RETRY_WAIT={{ backup_transfer_retry_wait }}
+{% if backup_transfer_method == 's3' %}
+S3_BUCKET={{ backup_s3_bucket | quote }}
+AWS_ENDPOINT_URL={{ backup_s3_endpoint_url | quote }}
+AWS_DEFAULT_REGION={{ backup_s3_region | quote }}
+AWS_SHARED_CREDENTIALS_FILE=/etc/db-backup/s3-credentials-{{ engine }}
+# AWS CLIが既定で付ける新しいチェックサムを、受け付けないS3互換ストレージがある
+AWS_REQUEST_CHECKSUM_CALCULATION=when_required
+AWS_RESPONSE_CHECKSUM_VALIDATION=when_required
+AWS_RETRY_MODE=standard
+AWS_MAX_ATTEMPTS=3
+{% elif backup_transfer_method == 'sftp' %}
+SFTP_HOST={{ backup_sftp_host | quote }}
+SFTP_PORT={{ backup_sftp_port }}
+SFTP_USER={{ backup_sftp_user | quote }}
+SFTP_PATH={{ backup_sftp_path | quote }}
+{% endif %}
+
+# フルと一緒に保存する設定ファイル
+CONFIG_PATHS={{ backup_config_paths[engine] | quote }}
+{% if engine == 'postgresql' %}
+PG_PORT={{ postgresql_port }}
+PG_COMPRESS=client-zstd:3
+# WALの書き出しを待つ秒数
+PG_ARCHIVE_WAIT=120
+{% else %}
+XTRABACKUP_PARALLEL=2
+{% endif %}

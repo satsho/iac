@@ -1,6 +1,15 @@
 ---
+# OSで決まる値。普段は変えない
 # RHEL 10: PostgreSQL 16 / MySQL 8.4(AppStream)、XtraBackup 8.4(Perconaのリポジトリ)
-backup_packages: [zstd, xfsprogs, unzip, tar, logrotate, util-linux, policycoreutils-python-utils]
+backup_packages: [zstd, xfsprogs, tar, logrotate, util-linux, policycoreutils-python-utils]
+backup_transfer_packages:
+  none: []
+  s3: [awscli2]
+  sftp: [openssh-clients]
+backup_transfer_files:
+  none: []
+  s3: [s3-credentials]
+  sftp: [sftp-key, sftp-known-hosts]
 postgresql_packages: [postgresql-server, postgresql-contrib]
 postgresql_service: postgresql
 postgresql_data_dir: /var/lib/pgsql/data

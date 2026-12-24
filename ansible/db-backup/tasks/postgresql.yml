@@ -21,6 +21,12 @@
     mode: "2750"
   loop: ["", /full, /log]
 
+- name: Install the archive command
+  ansible.builtin.copy:
+    src: pg-archive-wal
+    dest: /usr/local/bin/pg-archive-wal
+    mode: "0755"
+
 # archive_commandの受け取り口。PostgreSQLが書けるのはここだけ。移したあと消すのは専用ユーザー
 - name: Create the WAL incoming directory
   ansible.builtin.file:

@@ -3,7 +3,7 @@
 Description=Daily full backup of {{ engine }}
 
 [Timer]
-OnCalendar={{ backup_full_schedule[engine] }}
+OnCalendar={{ backup_full_schedule }}
 # 停止中に時刻を過ぎていたら、起動後にすぐ取る
 Persistent=true
 

@@ -1,10 +1,10 @@
 # shellcheck shell=bash
-# 専用領域の世代整理。S3側はライフサイクルに任せるので触らない。
+# 専用領域の世代整理。転送先の古い分は転送先で消すので、触らない。
 #
 # 「過去RETENTION_DAYS日の好きな時点に戻せる」ことを守る。3日前の時点に戻すには、
 # それより前に取ったフルが1つ要るので、フルは「期限より古いもののうち最新」までを残す
 # (日次なら手元に3〜4世代)。ログは、残したフルのうち一番古いものより後の分を残す。
-# S3に送れていないものは、期限を過ぎても消さない。
+# 転送するなら、送れていないものは期限を過ぎても消さない。
 
 retention() {
   local cutoff id base='' oldest removed_full=0 removed_log=0 path name
@@ -19,11 +19,11 @@ retention() {
   if [[ -n $base ]]; then
     for id in $(list_fulls); do
       [[ $id < $base ]] || continue
-      if [[ -e $FULL_DIR/$id/.sent ]]; then
+      if [[ $TRANSFER_METHOD == none || -e $FULL_DIR/$id/.sent ]]; then
         rm -rf "${FULL_DIR:?}/${id:?}"
         removed_full=$((removed_full + 1))
       else
-        log WARN - "keep expired full $id: not sent to S3 yet"
+        log WARN - "keep expired full $id: not transferred yet"
       fi
     done
   fi
@@ -35,7 +35,7 @@ retention() {
     # *.history(PostgreSQLのタイムラインの履歴)は小さく、復元で要るので消さない
     while IFS= read -r -d '' path; do
       name=${path##*/}
-      [[ -e ${path%/*}/.sent/$name ]] || continue
+      [[ $TRANSFER_METHOD == none || -e ${path%/*}/.sent/$name ]] || continue
       rm -f "$path" "${path%/*}/.sent/$name"
       removed_log=$((removed_log + 1))
     done < <(find "$LOGS_DIR" -mindepth 2 -maxdepth 2 -type f ! -name '.*' ! -name '*.history.zst' \

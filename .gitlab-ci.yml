@@ -99,8 +99,17 @@ manifests-lint:
     name: ghcr.io/yannh/kubeconform:latest-alpine
     entrypoint: [""]
   # ArgoCD ApplicationのようなCRDはスキーマが無いのでスキップし、組み込みリソースのみ検証する。
+  # Chart.yamlがあるディレクトリ(Helmチャート、manifests/grafana等)はテンプレート構文
+  # ({{ .Values.xxx }}等)のままだと生YAMLとして読めないため、helm templateで展開してから
+  # 別途検証する。
   script:
-    - /kubeconform -strict -ignore-missing-schemas -summary manifests localargo
+    - apk add --no-cache helm
+    - find manifests localargo -name '*.yaml' -not -path '*/templates/*' -print0
+        | xargs -0 /kubeconform -strict -ignore-missing-schemas -summary
+    - for chart in $(find manifests -name Chart.yaml -exec dirname {} \;); do
+        echo "Rendering ${chart}";
+        helm template "${chart}" | /kubeconform -strict -ignore-missing-schemas -summary;
+      done
 
 # ---------------------------------------------------------------- aws
 .aws:

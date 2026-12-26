@@ -1,7 +1,4 @@
-# grafana-admin シークレットを事前に作成しておくこと:
-#   kubectl create namespace grafana
-#   kubectl create secret generic grafana-admin -n grafana \
-#     --from-literal=username=admin --from-literal=password='<任意のパスワード>'
+# grafana-admin シークレットを事前に作成しておくこと(README.md参照)。
 #
 # 認証はkeycloakと同様にGitOpsの管理対象外(パスワードを公開リポジトリに
 # コミットしたくないため)。
@@ -13,9 +10,9 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: grafana
-  namespace: grafana
+  namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   selector:
     matchLabels:
       app: grafana
@@ -26,26 +23,26 @@ spec:
     spec:
       containers:
         - name: grafana
-          image: grafana/grafana:11.4.0
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           env:
             - name: GF_INSTALL_PLUGINS
               value: grafana-athena-datasource
             - name: GF_SECURITY_ADMIN_USER
               valueFrom:
                 secretKeyRef:
-                  name: grafana-admin
+                  name: {{ .Values.adminSecretName }}
                   key: username
             - name: GF_SECURITY_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: grafana-admin
+                  name: {{ .Values.adminSecretName }}
                   key: password
             - name: GF_SERVER_ROOT_URL
-              value: https://grafana.focus4.net
+              value: https://{{ .Values.hostname }}
             - name: AWS_SHARED_CREDENTIALS_FILE
               value: /host-aws/credentials
             - name: AWS_REGION
-              value: ap-northeast-1
+              value: {{ .Values.athenaDatasource.region }}
           ports:
             - containerPort: 3000
           volumeMounts:

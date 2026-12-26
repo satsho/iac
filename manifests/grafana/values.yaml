@@ -1,0 +1,30 @@
+# grafana-admin シークレットを事前に作成しておくこと(README.md参照)。
+# 認証はkeycloakと同様にGitOpsの管理対象外(パスワードを公開リポジトリに
+# コミットしたくないため)。チャート側はシークレット名を参照するだけで、
+# シークレット自体は作らない。
+
+image:
+  repository: grafana/grafana
+  tag: "11.4.0"
+
+replicaCount: 1
+
+adminSecretName: grafana-admin
+
+hostname: grafana.focus4.net
+
+service:
+  type: NodePort
+  port: 3000
+  nodePort: 30300
+
+persistence:
+  size: 2Gi
+
+# Athenaデータソースの自動プロビジョニング設定。
+# 認証はホストのSSM Hybrid Activationクレデンシャル(hostPathでマウント)を使う。
+athenaDatasource:
+  region: ap-northeast-1
+  database: iac_poc_patch_inventory
+  workgroup: primary
+  outputLocation: s3://iac-poc-patch-inventory-563613886922/athena-results/

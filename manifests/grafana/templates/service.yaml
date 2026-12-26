@@ -1,0 +1,14 @@
+# keycloak/hermes-agentと同様、NodePortで公開しつつGateway API(HTTPRoute)でも受ける。
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana
+  namespace: {{ .Release.Namespace }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    app: grafana
+  ports:
+    - port: {{ .Values.service.port }}
+      targetPort: {{ .Values.service.port }}
+      nodePort: {{ .Values.service.nodePort }}

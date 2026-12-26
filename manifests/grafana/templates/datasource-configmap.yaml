@@ -7,7 +7,7 @@ apiVersion: v1
 kind: ConfigMap
 metadata:
   name: grafana-datasources
-  namespace: grafana
+  namespace: {{ .Release.Namespace }}
 data:
   athena.yaml: |
     apiVersion: 1
@@ -18,8 +18,8 @@ data:
         isDefault: true
         jsonData:
           authType: default
-          defaultRegion: ap-northeast-1
+          defaultRegion: {{ .Values.athenaDatasource.region }}
           catalog: AwsDataCatalog
-          database: iac_poc_patch_inventory
-          workgroup: primary
-          outputLocation: s3://iac-poc-patch-inventory-563613886922/athena-results/
+          database: {{ .Values.athenaDatasource.database }}
+          workgroup: {{ .Values.athenaDatasource.workgroup }}
+          outputLocation: {{ .Values.athenaDatasource.outputLocation }}

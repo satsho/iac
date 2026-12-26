@@ -6,6 +6,21 @@ AthenaのGlueテーブル(terraform/environments/patch-mgmt/inventory.tf)経由�
 自宅k3s上にGrafana + [grafana-athena-datasource](https://grafana.com/grafana/plugins/grafana-athena-datasource/)
 プラグインで構築している。
 
+## Helmチャート化(学習目的)
+
+他のアプリ(keycloak/gitlab等)は素のYAMLマニフェストだが、Grafanaだけは
+Helmの仕組みを試すために意図的にチャート化している。`Chart.yaml`が置かれて
+いるため、ArgoCDはこのディレクトリを自動的にHelmソースとして扱う
+(`localargo/apps/grafana.yaml`側の設定は変更不要)。
+
+設定値は`values.yaml`にまとめてある(イメージタグ、ホスト名、PVCサイズ、
+Athenaデータソースの接続先など)。中身を変えたい場合は`values.yaml`を編集する。
+
+ローカルで描画結果を確認したい場合:
+```bash
+helm template manifests/grafana
+```
+
 ## 事前準備(手動、一度だけ)
 
 ```bash

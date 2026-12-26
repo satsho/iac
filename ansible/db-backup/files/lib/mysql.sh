@@ -1,8 +1,8 @@
 # shellcheck shell=bash
-# MySQL: フル=Percona XtraBackup、ログ=バイナリログ
+# MySQL: フル=mysqldump、ログ=バイナリログ
 
 # DBには専用アカウント db_backup でつなぐ(同じ名前のOSユーザーだけが、ソケット経由でなれる)。
-# データファイルは、mysqlグループの読み取り権限で読む。
+# バイナリログのファイルは、mysqlグループの読み取り権限で読む。
 MYSQL_CNF=/etc/db-backup/mysql.cnf
 
 mysql_query() {
@@ -14,16 +14,26 @@ mysql_backup_full() {
 }
 
 mysql_dump_full() {
-  local out=$1
-  # --extra-lsndir: バイナリログの位置などを、展開しなくても読めるように別ファイルでも残す
-  # --no-version-check: Perconaのサーバーへのバージョン確認の通信をしない
-  xtrabackup --defaults-extra-file="$MYSQL_CNF" --backup --stream=xbstream \
-    --no-version-check --target-dir="$out" --extra-lsndir="$out" --parallel="$XTRABACKUP_PARALLEL" |
-    zstd -q -T0 -3 -o "$out/full.xbstream.zst"
+  local out=$1 pos
+  # --single-transaction: 取り始めた瞬間の中身をそろえて取る(InnoDB。更新は止めない)
+  # --source-data=2: その瞬間のバイナリログの位置を書く。復元では、ここから先のログを適用する。
+  #   位置を読む一瞬だけ全体をロックする。長いクエリに待たされて更新を止め続けないよう、
+  #   lock_wait_timeout秒であきらめて失敗にする
+  # --hex-blob, --max-allowed-packet: バイナリや大きい値を壊さず、途中で止まらずに取る
+  mysqldump --defaults-extra-file="$MYSQL_CNF" --init-command='SET SESSION lock_wait_timeout=60' \
+    --all-databases --single-transaction --source-data=2 --routines --events --triggers \
+    --hex-blob --max-allowed-packet=1G --flush-privileges |
+    zstd -q -T0 -3 -o "$out/full.sql.zst"
+
+  pos=$(sed -nE "/^-- CHANGE REPLICATION SOURCE TO/{s/.*SOURCE_LOG_FILE='([^']+)', SOURCE_LOG_POS=([0-9]+).*/\1 \2/p;q}" \
+    < <(zstd -qdc "$out/full.sql.zst" 2>/dev/null || true))
+  [[ $pos =~ ^[^\ ]+\ [0-9]+$ ]] || fail "the binary log position is not in the dump"
   {
     echo "host=$BACKUP_HOST"
     echo "server_uuid=$(mysql_query 'SELECT @@server_uuid')"
     echo "version=$(mysql_query 'SELECT @@version')"
+    echo "binlog_file=${pos% *}"
+    echo "binlog_pos=${pos#* }"
   } >"$out/backup.info"
 }
 
@@ -39,7 +49,7 @@ mysql_backup_log() {
   # 前回から書き込みが無ければ切り替えない(空のログが288個/日できるのを防ぐ)
   last=$(mysql_query 'SHOW BINARY LOGS' | tail -n 1 | cut -f1,2)
   if [[ ! -f $state || $last != "$(<"$state")" ]]; then
-    mysql_query 'FLUSH BINARY LOGS'
+    mysql_query 'CALL mysql.db_backup_rotate_log()'
   fi
   logs=$(mysql_query 'SHOW BINARY LOGS')
 

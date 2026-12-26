@@ -1,39 +1,17 @@
 ---
-# percona-releaseパッケージは使わない。$releaseverを使うため、subscription-managerで
-# リリースを10.2等に固定したホストではURLが存在しないものになる
-- name: Enable the Percona repository for XtraBackup
-  block:
-    # rpm_keyモジュールは使わない。導入済みの鍵をすべてgpgで読むため、RHEL 10.1以降にある
-    # 新しい形式(v6)の鍵で失敗する(ansible-core 2.16で確認)
-    - name: Read the imported GPG keys  # noqa: command-instead-of-module
-      ansible.builtin.command: rpm -q gpg-pubkey --qf '%{version}\n'
-      register: rpm_gpg_keys
-      changed_when: false
-      failed_when: false
-
-    - name: Import the Percona GPG key  # noqa: command-instead-of-module
-      ansible.builtin.command: rpm --import "{{ percona_gpg_key }}"
-      when: percona_gpg_key_id not in rpm_gpg_keys.stdout
-      changed_when: true
-
-    - name: Add the XtraBackup repository
-      ansible.builtin.yum_repository:
-        name: percona-xtrabackup
-        description: Percona XtraBackup
-        baseurl: "{{ percona_baseurl }}"
-        gpgcheck: true
-        gpgkey: "{{ percona_gpg_key }}"
+# 前の版はXtraBackupを使っていた。その入手先を外す(前の版で取ったフルを戻せるよう、パッケージは残す)
+- name: Remove the XtraBackup repository added by earlier versions
+  ansible.builtin.yum_repository:
+    name: percona-xtrabackup
+    state: absent
 
 - name: Install the MySQL packages
   ansible.builtin.package:
     name: "{{ mysql_packages }}"
     state: present
-  environment:
-    # XtraBackupのパッケージは、導入時にホストの情報をPerconaへ送る。それを止める
-    PERCONA_TELEMETRY_DISABLE: "1"
 
-# データファイルはmysqlグループが読める(書けない)権限で作られる
-- name: Let the backup user read the MySQL data files
+# バイナリログはmysqlグループが読める(書けない)権限で作られる
+- name: Let the backup user read the binary logs
   ansible.builtin.user:
     name: db_backup
     groups: mysql
@@ -81,11 +59,20 @@
   when: "'root:auth_socket:' not in mysql_accounts.stdout_lines"
   changed_when: true
 
+- name: Read the privileges of the backup account
+  ansible.builtin.command: >-
+    mysql -uroot --socket={{ mysql_socket }} -NB -e "SHOW GRANTS FOR 'db_backup'@'localhost'"
+  register: mysql_backup_grants
+  changed_when: false
+  failed_when: false
+
 - name: Create the backup account
   ansible.builtin.command: mysql -uroot --socket={{ mysql_socket }}
   args:
     stdin: "{{ lookup('ansible.builtin.file', 'mysql-backup-user.sql') }}"
-  when: "'db_backup:auth_socket:' not in mysql_accounts.stdout_lines"
+  when: >-
+    'db_backup:auth_socket:' not in mysql_accounts.stdout_lines
+    or mysql_backup_grants.stdout_lines != mysql_backup_expected_grants
   changed_when: true
 
 - name: Install the client configuration of the backup account

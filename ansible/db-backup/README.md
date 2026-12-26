@@ -8,7 +8,7 @@ PostgreSQLとMySQLは別々のサーバーに入れる前提で、playbookも設
 | playbook | `postgresql.yml` | `mysql.yml` |
 | 設定 | `vars/postgresql.yml` | `vars/mysql.yml` |
 | 復元手順 | [RESTORE-postgresql.md](RESTORE-postgresql.md) | [RESTORE-mysql.md](RESTORE-mysql.md) |
-| フル(1日1回) | `pg_basebackup` | Percona XtraBackup |
+| フル(1日1回) | `pg_basebackup` | `mysqldump` |
 | ログ(5分おき) | WAL(`archive_command` + `pg_switch_wal()`) | バイナリログ(`FLUSH BINARY LOGS`) |
 | 既定の時刻 | 02:10 | 03:10 |
 
@@ -16,15 +16,16 @@ PostgreSQLとMySQLは別々のサーバーに入れる前提で、playbookも設
 
 ## 動作環境
 
-RHEL 10だけ。PostgreSQL 16、MySQL 8.4、Percona XtraBackup 8.4を入れる。
+RHEL 10だけ。PostgreSQL 16とMySQL 8.4を入れる。バックアップにはDBに付属の公式ツールだけを使う。
 
-インターネットへは、RHELのリポジトリのほかに、MySQLだけ `repo.percona.com`(XtraBackup)へ出る。
+インターネットへは、RHELのリポジトリ以外には出ない(転送先を除く)。
 
 確認状況:
 
 - 互換のRocky Linux 10.3のコンテナで、DBを1つだけ入れたサーバーと、両方入れたサーバーを試した。
   転送はS3互換サーバーとOpenSSHのSFTPサーバーで確認した
-- RHEL 10の実機(SELinux enforcing)では、DBごとに分ける前の版で、手元への取得まで確認した。
+- RHEL 10の実機(SELinux enforcing)では、PostgreSQLの手元への取得まで確認した。MySQLの
+  `mysqldump` 版は実機では未確認。
   **転送は実機では未確認。** 初回は、次のコマンドで拒否が出ていないことを見る
 
 ```bash
@@ -103,6 +104,13 @@ db-backup postgresql retention       # 世代整理だけ
 systemctl list-timers 'db-backup-*'  # 次の実行時刻
 ```
 
+### MySQLのフル(mysqldump)の注意
+
+- InnoDBの表は、更新を止めずに、取り始めた瞬間の中身をそろえて取る。**InnoDB以外の表(MyISAMなど)はそろわない。**
+- 始めに一瞬だけ全体をロックする。長いクエリが動いていると、最大60秒待ってから失敗にする。その間は更新も待たされる
+  ので、フルの時刻は、長い処理や `ALTER TABLE` と重ねない。
+- 戻すのはSQLの実行なので、データが大きいと時間がかかる(数十GBになったら方式を見直す)。
+
 ## 失敗したときの動き
 
 - 途中の処理が失敗しても、残りの処理は続ける。1つでも失敗すれば、ジョブ全体を失敗として終わる。
@@ -137,9 +145,9 @@ systemctl list-timers 'db-backup-*'  # 次の実行時刻
 
 | | できること | できないこと |
 |---|---|---|
-| OSの `db_backup` | バックアップの読み書き、MySQLのデータファイルの読み取り | ログイン、sudo、スクリプト・設定・キーの変更、timerの停止 |
+| OSの `db_backup` | バックアップの読み書き、MySQLのデータファイルとバイナリログの読み取り | ログイン、sudo、スクリプト・設定・キーの変更、timerの停止 |
 | PostgreSQLの `db_backup` | 全体の複製(`REPLICATION`)、WALの切り替え、監視 | 表の作成・変更、設定変更、ユーザー作成 |
-| MySQLの `db_backup` | バックアップ用の権限(`BACKUP_ADMIN` など) | 表の作成・変更、ユーザー作成、バイナリログの削除、停止 |
+| MySQLの `db_backup` | すべての表の読み取り、バイナリログの切り替え | 表の作成・変更、ユーザー作成、バイナリログの削除、停止 |
 
 DBの `db_backup` にパスワードは無い。OSの `db_backup` がそのホストの中から接続したときだけ使える。
 

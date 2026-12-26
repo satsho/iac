@@ -1,6 +1,6 @@
 ---
 # OSで決まる値。普段は変えない
-# RHEL 10: PostgreSQL 16 / MySQL 8.4(AppStream)、XtraBackup 8.4(Perconaのリポジトリ)
+# RHEL 10: PostgreSQL 16 / MySQL 8.4(どちらもAppStream)
 backup_packages: [zstd, xfsprogs, tar, logrotate, util-linux, policycoreutils-python-utils]
 backup_transfer_packages:
   none: []
@@ -15,13 +15,15 @@ postgresql_service: postgresql
 postgresql_data_dir: /var/lib/pgsql/data
 postgresql_hba_dir: /var/lib/pgsql/data
 postgresql_conf_dropin: /var/lib/pgsql/data/db-backup.conf
-mysql_packages: [mysql8.4-server, percona-xtrabackup-84]
+mysql_packages: [mysql8.4-server]
 mysql_service: mysqld
 mysql_conf_dropin: /etc/my.cnf.d/zz-db-backup.cnf
 mysql_socket: /var/lib/mysql/mysql.sock
-percona_baseurl: https://repo.percona.com/pxb-84-lts/yum/release/{{ ansible_facts['distribution_major_version'] }}/RPMS/$basearch
-percona_gpg_key: https://repo.percona.com/yum/PERCONA-PACKAGING-KEY
-percona_gpg_key_id: 8507efa5
+# files/mysql-backup-user.sql を実行した後の SHOW GRANTS の結果。違えば付け直す
+mysql_backup_expected_grants:
+  - GRANT SELECT, PROCESS, REPLICATION CLIENT, SHOW VIEW, EVENT, TRIGGER ON *.* TO `db_backup`@`localhost`
+  - GRANT FLUSH_TABLES ON *.* TO `db_backup`@`localhost`
+  - GRANT EXECUTE ON PROCEDURE `mysql`.`db_backup_rotate_log` TO `db_backup`@`localhost`
 # データディレクトリの外にある設定ファイル。フルと一緒に保存する(PostgreSQLは中にある)
 backup_config_paths:
   postgresql: ""

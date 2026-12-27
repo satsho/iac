@@ -1,16 +1,12 @@
-# 認証情報(keycloak-adminシークレット)はGitOpsの管理対象外にしている
-# (パスワードを公開リポジトリにコミットしたくないため)。事前にkubectlで
-# 直接作成しておくこと:
-#   kubectl create namespace keycloak
-#   kubectl create secret generic keycloak-admin -n keycloak \
-#     --from-literal=username=admin --from-literal=password='<任意のパスワード>'
+# keycloak-admin シークレットは事前にkubectlで直接作成しておくこと(README.md参照)。
+# GitOpsの管理対象外(パスワードを公開リポジトリにコミットしたくないため)。
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: keycloak
-  namespace: keycloak
+  namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   # H2のDBファイルは複数プロセスから同時に開けないので、旧Podを止めてから起動する。
   strategy:
     type: Recreate
@@ -24,19 +20,19 @@ spec:
     spec:
       containers:
         - name: keycloak
-          image: quay.io/keycloak/keycloak:26.0
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           args:
             - start-dev
           env:
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
                 secretKeyRef:
-                  name: keycloak-admin
+                  name: {{ .Values.adminSecretName }}
                   key: username
             - name: KC_BOOTSTRAP_ADMIN_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: keycloak-admin
+                  name: {{ .Values.adminSecretName }}
                   key: password
             # keycloak.focus4.netのルート("/")をそのまま使うのでパスプレフィックスは
             # 設定しない(manifests/gateway/httproute-keycloak.yaml参照)。
@@ -46,10 +42,10 @@ spec:
             - name: KC_PROXY_HEADERS
               value: xforwarded
             - name: KC_HOSTNAME
-              value: keycloak.focus4.net
+              value: {{ .Values.hostname }}
             # ADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するため、AD CSの
             # ルートCA証明書(ad-DC01-CA、公開鍵のみ)を信頼させる。
-            # 中身はad-root-ca-configmap.yaml参照。
+            # 中身はvalues.yamlのadRootCA.pem参照。
             - name: KC_TRUSTSTORE_PATHS
               value: /opt/keycloak/conf/truststores/ad-root-ca.pem
           volumeMounts:

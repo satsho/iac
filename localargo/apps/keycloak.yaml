@@ -1,4 +1,4 @@
-# keycloak-adminシークレットを事前に作成しておくこと(manifests/keycloak/deployment.yaml参照)。
+# keycloak-adminシークレットを事前に作成しておくこと(manifests/keycloak/templates/deployment.yaml参照)。
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

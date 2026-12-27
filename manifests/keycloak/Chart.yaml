@@ -1,0 +1,6 @@
+apiVersion: v2
+name: keycloak
+description: SSOの認証基盤(AD連携)用のKeycloak(Helmチャート化したもの)
+type: application
+version: 0.1.0
+appVersion: "26.0"

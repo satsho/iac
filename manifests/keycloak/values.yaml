@@ -1,15 +1,31 @@
+# keycloak-admin シークレットを事前に作成しておくこと(README.md参照)。
+# 認証はGitOpsの管理対象外(パスワードを公開リポジトリにコミットしたくないため)。
+# チャート側はシークレット名を参照するだけで、シークレット自体は作らない。
+
+image:
+  repository: quay.io/keycloak/keycloak
+  tag: "26.0"
+
+replicaCount: 1
+
+adminSecretName: keycloak-admin
+
+hostname: keycloak.focus4.net
+
+service:
+  type: NodePort
+  port: 8080
+  nodePort: 30090
+
+persistence:
+  size: 1Gi
+
 # AD CS(ad.focus4.net)のルートCA証明書 ad-DC01-CA(有効期限 2031-12-18)。
 # 公開鍵を含む証明書だけで秘密鍵は含まないため、公開リポジトリに置いてよい。
-# KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するのに使う
-# (deployment.yamlのKC_TRUSTSTORE_PATHS参照)。
-# CAを作り直したとき、または有効期限の前に更新すること。
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: ad-root-ca
-  namespace: keycloak
-data:
-  ad-root-ca.pem: |
+# KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するのに使う。
+# CAを作り直したとき、または有効期限の前にここを更新すること。
+adRootCA:
+  pem: |
     -----BEGIN CERTIFICATE-----
     MIIFhzCCA2+gAwIBAgIQLZ+xF3shJrVIAgXr4VhsKTANBgkqhkiG9w0BAQsFADBW
     MRMwEQYKCZImiZPyLGQBGRYDbmV0MRYwFAYKCZImiZPyLGQBGRYGZm9jdXM0MRIw

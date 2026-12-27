@@ -6,6 +6,7 @@
   loop_control:
     label: "{{ item | basename }}"
   no_log: true
+  tags: always
 
 - name: Check the operating system and the device
   ansible.builtin.assert:
@@ -15,6 +16,7 @@
       - backup_device | length > 0
       - backup_transfer_method in ['none', 's3', 'sftp']
     fail_msg: 対応するOSはRHEL 10だけです。backup_device と backup_transfer_method を確認してください
+  tags: always
 
 - name: Check the S3 settings
   ansible.builtin.assert:
@@ -25,6 +27,7 @@
       - backup_s3_secret_key | length > 0
     fail_msg: backup_s3_* を確認してください。backup_s3_endpoint_url は https:// にしてください
   when: backup_transfer_method == 's3'
+  tags: always
 
 - name: Check the SFTP settings
   ansible.builtin.assert:
@@ -35,6 +38,7 @@
       - backup_sftp_host_key | length > 0
     fail_msg: backup_sftp_* を確認してください
   when: backup_transfer_method == 'sftp'
+  tags: always
 
 - name: Install the common packages
   ansible.builtin.package:

@@ -2,24 +2,15 @@
 # 全部入りで動く軽量な展開方式(HelmのGitLabチャートは10個以上のPodに
 # 分かれる本格構成で、1ノードの家のk3sには重すぎるため採用しない)。
 #
-# 認証情報(gitlab-root-passwordシークレット)はGitOpsの管理対象外にしている
-# (パスワードを公開リポジトリにコミットしたくないため)。事前にkubectlで
-# 直接作成しておくこと:
-#   kubectl create namespace gitlab
-#   kubectl create secret generic gitlab-root-password -n gitlab \
-#     --from-literal=password='<任意のパスワード>'
-#
-# タグは latest 固定(gitlab/gitlab-ceには安定したバージョン番号タグが
-# 常に揃っているとは限らないため)。初回起動後に実際に入ったバージョンを
-# 確認して、落ち着いたら固定タグに切り替えること(GitLab Runner側のバージョンを
-# 合わせる時の基準にもなる)。
+# gitlab-root-password / gitlab-oidc シークレットは事前にkubectlで直接
+# 作成しておくこと(README.md参照)。GitOpsの管理対象外。
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: gitlab
-  namespace: gitlab
+  namespace: {{ .Release.Namespace }}
 spec:
-  replicas: 1
+  replicas: {{ .Values.replicaCount }}
   # 内蔵のPostgreSQL/Redis/Gitalyのデータファイルは複数プロセスから同時に
   # 開けないので、旧Podを止めてから起動する(Keycloakと同じ理由)。
   strategy:
@@ -34,12 +25,12 @@ spec:
     spec:
       containers:
         - name: gitlab
-          image: gitlab/gitlab-ce:latest
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           env:
             - name: GITLAB_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
-                  name: gitlab-root-password
+                  name: {{ .Values.secrets.rootPassword }}
                   key: password
             # Keycloak(realm home)のクライアント gitlab のClient Secret。
             # 公開リポジトリに置かないため、事前にkubectlで直接作成しておくこと:
@@ -48,7 +39,7 @@ spec:
             - name: GITLAB_OIDC_SECRET
               valueFrom:
                 secretKeyRef:
-                  name: gitlab-oidc
+                  name: {{ .Values.secrets.oidcClientSecret }}
                   key: client_secret
             # TraefikがTLSを終端し内部へは平文HTTPで転送するため、GitLab自身の
             # nginxにHTTPS終端・HTTPSリダイレクトをさせない(ArgoCDの--insecureと
@@ -62,13 +53,13 @@ spec:
             #   sidekiq同時実行数を絞る
             - name: GITLAB_OMNIBUS_CONFIG
               value: |
-                external_url 'https://gitlab.focus4.net'
+                external_url 'https://{{ .Values.hostname }}'
                 nginx['listen_port'] = 80
                 nginx['listen_https'] = false
-                gitlab_rails['gitlab_shell_ssh_port'] = 30022
+                gitlab_rails['gitlab_shell_ssh_port'] = {{ .Values.service.sshNodePort }}
                 puma['worker_processes'] = 0
                 prometheus_monitoring['enable'] = false
-                sidekiq['max_concurrency'] = 10
+                sidekiq['max_concurrency'] = {{ .Values.sidekiqMaxConcurrency }}
                 # Keycloak(AD連携)によるSSO。CEなのでADグループでの権限制御は無く、
                 # 初回ログイン時に一般ユーザーとして自動作成される。
                 gitlab_rails['omniauth_enabled'] = true
@@ -81,15 +72,15 @@ spec:
                     name: 'openid_connect',
                     scope: ['openid', 'profile', 'email'],
                     response_type: 'code',
-                    issuer: 'https://keycloak.focus4.net/realms/home',
+                    issuer: '{{ .Values.oidc.issuer }}',
                     discovery: true,
                     client_auth_method: 'query',
                     uid_field: 'preferred_username',
                     pkce: true,
                     client_options: {
-                      identifier: 'gitlab',
+                      identifier: '{{ .Values.oidc.clientId }}',
                       secret: ENV['GITLAB_OIDC_SECRET'],
-                      redirect_uri: 'https://gitlab.focus4.net/users/auth/openid_connect/callback'
+                      redirect_uri: '{{ .Values.oidc.redirectUri }}'
                     }
                   }
                 }]
@@ -107,11 +98,11 @@ spec:
               mountPath: /var/log/gitlab
           resources:
             requests:
-              cpu: "1"
-              memory: 3Gi
+              cpu: {{ .Values.resources.requests.cpu | quote }}
+              memory: {{ .Values.resources.requests.memory }}
             limits:
-              cpu: "3"
-              memory: 6Gi
+              cpu: {{ .Values.resources.limits.cpu | quote }}
+              memory: {{ .Values.resources.limits.memory }}
           # 初回起動(reconfigure)は数分〜十数分かかることがあるため、
           # readinessProbeだけにしてlivenessProbeは付けない
           # (付けると起動完了前に再起動ループしかねない)。

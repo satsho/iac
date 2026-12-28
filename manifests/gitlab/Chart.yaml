@@ -1,0 +1,6 @@
+apiVersion: v2
+name: gitlab
+description: GitLab CE(omnibus)。GitHubからの移行先(Helmチャート化したもの)
+type: application
+version: 0.1.0
+appVersion: "latest"

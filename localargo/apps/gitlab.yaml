@@ -1,4 +1,4 @@
-# gitlab-root-passwordシークレットを事前に作成しておくこと(manifests/gitlab/deployment.yaml参照)。
+# gitlab-root-password / gitlab-oidcシークレットを事前に作成しておくこと(manifests/gitlab/templates/deployment.yaml参照)。
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

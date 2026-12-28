@@ -1,0 +1,57 @@
+# 認証情報(gitlab-root-password / gitlab-oidcシークレット)はGitOpsの管理対象外に
+# している(パスワードを公開リポジトリにコミットしたくないため)。事前にkubectlで
+# 直接作成しておくこと(チャート側はシークレット名を参照するだけで、シークレット
+# 自体は作らない):
+#   kubectl create namespace gitlab
+#   kubectl create secret generic gitlab-root-password -n gitlab \
+#     --from-literal=password='<任意のパスワード>'
+#   kubectl create secret generic gitlab-oidc -n gitlab \
+#     --from-literal=client_secret='<KeycloakのgitlabクライアントのClient Secret>'
+
+image:
+  repository: gitlab/gitlab-ce
+  # タグはlatest固定(gitlab/gitlab-ceには安定したバージョン番号タグが常に揃って
+  # いるとは限らないため)。初回起動後に実際に入ったバージョンを確認して、
+  # 落ち着いたら固定タグに切り替えること(GitLab Runner側のバージョンを
+  # 合わせる時の基準にもなる)。
+  tag: latest
+
+replicaCount: 1
+
+secrets:
+  rootPassword: gitlab-root-password
+  oidcClientSecret: gitlab-oidc
+
+hostname: gitlab.focus4.net
+
+service:
+  type: NodePort
+  httpNodePort: 30080
+  sshNodePort: 30022
+
+persistence:
+  config:
+    size: 1Gi
+  # PostgreSQL・Redis・Gitaly(gitリポジトリ本体)・Container Registry等
+  # ほぼ全データを持つので一番大きい。家のディスク残量に応じて調整すること。
+  data:
+    size: 30Gi
+  logs:
+    size: 3Gi
+
+# 家のラボ向けにリソースを軽くするためのチューニング値。
+resources:
+  requests:
+    cpu: "1"
+    memory: 3Gi
+  limits:
+    cpu: "3"
+    memory: 6Gi
+sidekiqMaxConcurrency: 10
+
+# Keycloak(AD連携)によるSSO。CEなのでADグループでの権限制御は無く、
+# 初回ログイン時に一般ユーザーとして自動作成される。
+oidc:
+  issuer: https://keycloak.focus4.net/realms/home
+  clientId: gitlab
+  redirectUri: https://gitlab.focus4.net/users/auth/openid_connect/callback

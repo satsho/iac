@@ -42,36 +42,89 @@
 - name: Apply the MySQL configuration
   ansible.builtin.meta: flush_handlers
 
-# パスワードをどこにも置かないため、OSの同じ名前のユーザーだけが入れるauth_socketを使う。
-# RHELのMySQLは、rootがパスワード無しで誰でも入れる状態で始まるので、ここでふさぐ。
+# ここから、DBの管理者 root として接続する
+# 新しいDBと、auth_socketのDBには、パスワード無しで接続できる
+- name: Try to connect without a password
+  ansible.builtin.command: "{{ mysql_admin_command }} -e 'SELECT 1'"
+  register: mysql_passwordless_login
+  changed_when: false
+  failed_when: false
+
+- name: Choose how to connect as the administrator
+  ansible.builtin.set_fact:
+    mysql_admin_env: "{{ {} if mysql_passwordless_login.rc == 0 else {'MYSQL_PWD': mysql_admin_password} }}"
+  no_log: true
+
 - name: Read the MySQL accounts
   ansible.builtin.command: >-
-    mysql -uroot --socket={{ mysql_socket }} -NB
-    -e "SELECT CONCAT(user, ':', plugin, ':', authentication_string) FROM mysql.user WHERE user IN ('root', 'db_backup') AND host = 'localhost'"
+    {{ mysql_admin_command }} -NB
+    -e "SELECT CONCAT(user, ':', plugin) FROM mysql.user WHERE user IN ('root', 'db_backup') AND host = 'localhost'
+    UNION ALL SELECT CONCAT('plugin:', plugin_name) FROM information_schema.plugins WHERE plugin_name = 'auth_socket' AND plugin_status = 'ACTIVE'"
+  environment: "{{ mysql_admin_env }}"
   register: mysql_accounts
   changed_when: false
+  failed_when: false
 
-- name: Load the auth_socket plugin and protect the root account
-  ansible.builtin.command: >-
-    mysql -uroot --socket={{ mysql_socket }}
-    -e "INSTALL PLUGIN auth_socket SONAME 'auth_socket.so';
-    ALTER USER 'root'@'localhost' IDENTIFIED WITH auth_socket"
-  when: "'root:auth_socket:' not in mysql_accounts.stdout_lines"
+- name: Check the connection as the administrator
+  ansible.builtin.assert:
+    that: mysql_accounts.rc == 0
+    fail_msg: >-
+      MySQLの root で接続できません。root にパスワードがあるなら、mysql_admin_password を secrets.yml に
+      正しく書いてください。{{ mysql_accounts.stderr }}
+
+# パスワードをどこにも置かないため、OSの同じ名前のユーザーだけが入れるauth_socketを使う
+- name: Load the auth_socket plugin
+  ansible.builtin.command: "{{ mysql_admin_command }} -e \"INSTALL PLUGIN auth_socket SONAME 'auth_socket.so'\""
+  environment: "{{ mysql_admin_env }}"
+  when: "'plugin:auth_socket' not in mysql_accounts.stdout_lines"
   changed_when: true
 
+# RHELのMySQLは、rootがパスワード無しで誰でも入れる状態で始まるので、ここでふさぐ。
+# パスワードで接続できたときは、既に守られているので、rootには触らない
+- name: Protect the root account without a password
+  ansible.builtin.command: "{{ mysql_admin_command }} -e \"ALTER USER 'root'@'localhost' IDENTIFIED WITH auth_socket\""
+  when:
+    - mysql_admin_password | length == 0
+    - "'root:auth_socket' not in mysql_accounts.stdout_lines"
+  changed_when: true
+
+- name: Protect the root account with the password
+  when:
+    - mysql_admin_password | length > 0
+    - mysql_passwordless_login.rc == 0
+  block:
+    - name: Set the password of the root account
+      ansible.builtin.command: "{{ mysql_admin_command }}"
+      args:
+        # 記号を含むパスワードも正しく渡せるように、base64で渡してサーバー側で組み立てる
+        stdin: |
+          SET @password = CONVERT(FROM_BASE64('{{ mysql_admin_password | b64encode }}') USING utf8mb4);
+          SET @statement = CONCAT("ALTER USER 'root'@'localhost' IDENTIFIED WITH caching_sha2_password BY ", QUOTE(@password));
+          PREPARE set_password FROM @statement;
+          EXECUTE set_password;
+      changed_when: true
+      no_log: true
+
+    - name: Connect with the password from here on
+      ansible.builtin.set_fact:
+        mysql_admin_env:
+          MYSQL_PWD: "{{ mysql_admin_password }}"
+      no_log: true
+
 - name: Read the privileges of the backup account
-  ansible.builtin.command: >-
-    mysql -uroot --socket={{ mysql_socket }} -NB -e "SHOW GRANTS FOR 'db_backup'@'localhost'"
+  ansible.builtin.command: "{{ mysql_admin_command }} -NB -e \"SHOW GRANTS FOR 'db_backup'@'localhost'\""
+  environment: "{{ mysql_admin_env }}"
   register: mysql_backup_grants
   changed_when: false
   failed_when: false
 
 - name: Create the backup account
-  ansible.builtin.command: mysql -uroot --socket={{ mysql_socket }}
+  ansible.builtin.command: "{{ mysql_admin_command }}"
   args:
     stdin: "{{ lookup('ansible.builtin.file', 'mysql-backup-user.sql') }}"
+  environment: "{{ mysql_admin_env }}"
   when: >-
-    'db_backup:auth_socket:' not in mysql_accounts.stdout_lines
+    'db_backup:auth_socket' not in mysql_accounts.stdout_lines
     or mysql_backup_grants.stdout_lines != mysql_backup_expected_grants
   changed_when: true
 

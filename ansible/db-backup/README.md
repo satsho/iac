@@ -76,11 +76,12 @@ ausearch -m avc -ts today
 | どのサーバーに入れるか | `192.0.2.10` | 対象サーバーの中で流すなら `ansible_connection=local` | `inventory.ini` |
 | rootになれるユーザー | `root`、またはsudoできるユーザー | 流す人が使う | `inventory.ini` の `ansible_user` |
 | **バックアップ専用の空のディスク** | `/dev/disk/by-id/virtio-db-backup` | `lsblk -f` と `ls -l /dev/disk/by-id/` | `secrets.yml` の `backup_device` |
+| DBの管理者のパスワード(任意) | 付けないなら不要 | [下の説明](#dbの管理者のパスワード) | `secrets.yml` |
 | vaultのパスワード | 自分で決める | パスワード管理ツールに控える | どこにも書かない |
 | 時刻と残す日数 | 02:10、3日 | そのままでもよい | `vars/<DB>.yml` |
 | 転送先(使うときだけ) | 接続先、キー | 転送先の管理者に聞く | `secrets.yml` |
 
-**DBのパスワードは要らない。** 理由は次の章。DBが既にあるサーバーに入れるなら、先に
+DBのパスワードは、無くても動く。理由は次の章。DBが既にあるサーバーに入れるなら、先に
 [既にDBがあるサーバー](#既にdbがあるサーバー)を読む。
 
 ## 誰で接続するか
@@ -112,7 +113,7 @@ sequenceDiagram
 - 「ソケット」は、同じサーバーの中だけで使う接続口。ネットワークの向こうからは使えない。
 - 誰からの接続かはOSが答えるので、ユーザー名を偽れない。
 - OSの `db_backup` は、ログインできず、パスワードも無い。なれるのはrootだけ。
-- パスワードが存在しないので、ファイルに書く必要も、漏れる心配も無い。
+- `db_backup` にはパスワードが存在しないので、ファイルに書く必要も、漏れる心配も無い。
 
 DBでの呼び名は、PostgreSQLが `peer`、MySQLが `auth_socket`。どちらもDBに付属の機能で、設定はplaybookが行う。
 入れたあとに、自分の目で確かめられる。
@@ -130,6 +131,29 @@ cd /
 runuser -u db_backup -- mysql --defaults-extra-file=/etc/db-backup/mysql.cnf -e 'SELECT CURRENT_USER()'
 mysql -udb_backup -e 'SELECT CURRENT_USER()'
 ```
+
+### DBの管理者のパスワード
+
+管理者(PostgreSQLの `postgres`、MySQLの `root`)のパスワードは、付けるかどうかを選べる。
+
+| | 入れた直後 | 項目を空にする(既定) | 項目に書く |
+|---|---|---|---|
+| PostgreSQL | OSの `postgres` だけが入れる | そのまま | パスワードも付ける。同じサーバーの中からは、今までどおり無しで入れる |
+| MySQL | **同じサーバーの中なら、誰でもパスワード無しで入れる** | OSのrootだけが入れるようにする | パスワードを付ける。OSのrootでも、入るときに要る |
+
+おすすめは空のまま。覚えるもの、漏れるものが増えない。会社の決まりなどで要るときや、**既にパスワードが付いている
+DBに入れるとき**は、`secrets.yml` に書く(暗号化される)。`vars/` には書かない。
+
+```yaml
+mysql_admin_password: '<パスワード>'
+postgresql_admin_password: '<パスワード>'
+```
+
+- 使うのはplaybookだけ。毎日のバックアップは使わず、DBサーバーのファイルにも書かない。
+- 既に付いているパスワードは変えない。変えるときは、先にDBで変えてから、`secrets.yml` を同じ値に直す。
+- 項目から消しても、DBのパスワードは消えない。
+- `ansible-playbook` に `-vvv` を付けると、画面にパスワードが出る。
+- ネットワーク越しに管理者で入る設定は、行わない。
 
 アプリのユーザーは別。アプリは普通、ネットワーク越しにパスワードで接続する。その設定は、このplaybookでは行わない。
 
@@ -237,13 +261,14 @@ ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass --step
 ### 既にDBがあるサーバー
 
 このplaybookは、新しくDBを作る前提。既存のDBに流してもデータは消さないが、**合わない設定を黙って上書きする**ので、
-先に次を確かめ、VMのコピーなどで練習してから流す。**既存のDBでは試験していない。**
+先に次を確かめ、VMのコピーなどで練習してから流す。管理者にパスワードがあるDBに
+流せることだけは試したが、**実際に使われているDBでは試験していない。**
 
 | 確かめること | そのまま流せる | 違うとき |
 |---|---|---|
 | 入れ方と版 | RHEL標準のPostgreSQL 16 / MySQL 8.4 | 途中で止まるか、別のDBがもう1つできる |
 | データの場所 | `/var/lib/pgsql/data`、`/var/lib/mysql` | PostgreSQLは、標準の場所に空のDBを新しく作る |
-| 管理者の接続 | PostgreSQL: `postgres` が `peer`。MySQL: `root` がパスワード無しか `auth_socket` | 途中で止まる。`/root/.my.cnf` にMySQLのパスワードがあると、止まらずに `root` を `auth_socket` に変える |
+| 管理者のパスワード | 無い。または `secrets.yml` に[書いた](#dbの管理者のパスワード) | 途中で止まる(DBの設定を変えて再起動した後)。書いて流し直す |
 | PostgreSQLの `archive_command` | 未設定 | 上書きされ、今のログ保存が止まる |
 | ポート、`server_id` | 5432、1 | `vars/<DB>.yml` の値に変わる。先に合わせておく |
 

@@ -13,3 +13,8 @@ backup_full_schedule: "*-*-* 02:10:00"
 backup_log_schedule: "*:0/5"
 
 postgresql_port: 5432
+
+# DBの管理者 postgres のパスワード。ここには書かず、secrets.yml(暗号化したファイル)に書く。
+# 空: パスワード無し。OSの postgres だけがDBの postgres になれる(おすすめ)
+# 書く: まだパスワードが無ければ、これを付ける。接続でパスワードを聞かれるDBなら、これで接続する
+postgresql_admin_password: ""

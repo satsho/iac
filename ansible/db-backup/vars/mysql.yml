@@ -14,3 +14,8 @@ backup_full_schedule: "*-*-* 03:10:00"
 backup_log_schedule: "*:0/5"
 
 mysql_server_id: 1
+
+# DBの管理者 root のパスワード。ここには書かず、secrets.yml(暗号化したファイル)に書く。
+# 空: パスワード無し。OSのrootだけがDBのrootになれる(おすすめ)
+# 書く: 新しいDBならこのパスワードを付ける。既にあるDBなら、これで接続する
+mysql_admin_password: ""

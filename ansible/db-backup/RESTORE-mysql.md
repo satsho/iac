@@ -117,9 +117,12 @@ WORK=/var/lib/mysql-restore
 SERVICE=mysqld
 CONFD=/etc/my.cnf.d
 MYSQLD=/usr/libexec/mysqld
+unset MYSQL_PWD
 echo "$FILE $POS"                           # ログはここから適用する
 (cd $FULL && sha256sum -c SHA256SUMS)       # 全部OKになること
 ```
+
+`/root/.my.cnf` にMySQLのパスワードを書いているなら、終わるまで別の名前に変えておく(空のMySQLに接続できなくなる)。
 
 ## M1. フルとログを準備する
 
@@ -163,6 +166,12 @@ zstd -dc $FULL/full.sql.zst | mysql -uroot --max-allowed-packet=1G --init-comman
 
 `OK` と出ること。エラーで止まったら先へ進まず、原因を直して、`/var/lib/mysql` を作り直すところからやり直す。
 
+**rootにパスワードを付けているDBだけ:** ここから先はパスワードが要る。フルを取ったときのものを入れる。
+
+```bash
+read -rsp 'MySQLのrootのパスワード: ' MYSQL_PWD; export MYSQL_PWD
+```
+
 ## M3. バイナリログを最新まで適用する
 
 旧ディスクが読めるなら、まだバックアップされていなかった最後のログも使う(読めなければ飛ばす)。
@@ -199,7 +208,7 @@ mysqlbinlog --start-position=$POS --stop-datetime="$TARGET" $WORK/binlog/binlog.
 mysqlbinlog -v --base64-output=decode-rows $WORK/binlog/<ファイル名> | less
 ```
 
-時刻がずれていたら、`systemctl stop $SERVICE; rm -rf /var/lib/mysql` のあと、M2の `install` の行からやり直す(適用したログは
+時刻がずれていたら、`unset MYSQL_PWD; systemctl stop $SERVICE; rm -rf /var/lib/mysql` のあと、M2の `install` の行からやり直す(適用したログは
 取り消せない)。元のデータは `/var/lib/mysql.broken` に残っている。
 
 → [M6](#m6-後始末)へ
@@ -218,10 +227,19 @@ runuser -u mysql -- $MYSQLD --no-defaults --datadir=$WORK/data --socket=$WORK/re
 until mysqladmin -uroot --socket=$WORK/restore.sock ping 2>/dev/null; do sleep 1; done
 set -o pipefail
 zstd -dc $FULL/full.sql.zst | mysql -uroot --socket=$WORK/restore.sock --max-allowed-packet=1G && echo OK
+```
+
+**rootにパスワードを付けているDBだけ:** ここから先はパスワードが要る。
+
+```bash
+read -rsp 'MySQLのrootのパスワード: ' MYSQL_PWD; export MYSQL_PWD
+```
+
+```bash
 mysqlbinlog --start-position=$POS --stop-datetime="$TARGET" $WORK/binlog/binlog.* | mysql -uroot --socket=$WORK/restore.sock --max-allowed-packet=1G && echo OK
 ```
 
-`OK` が2回出ること。フルを取った時点の表でよければ、最後の行(ログの適用)は飛ばしてよい。
+どちらも `OK` が出ること。フルを取った時点の表でよければ、最後のログの適用は飛ばしてよい。
 
 表を取り出して、本番に**別のデータベース**で入れる。中身を見比べてから、必要な行だけ本番の表に戻す。
 

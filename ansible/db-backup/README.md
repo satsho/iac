@@ -197,7 +197,7 @@ backup_device: /dev/disk/by-id/<調べた名前>
 `vars/` と同じ名前の値を書くと、こちらが優先される。DBごとに変える値は、`secrets-postgresql.yml` と
 `secrets-mysql.yml` に分けて書ける(`secrets.yml` より優先される)。
 
-**5. 流す。** 入れるDBの方だけでよい。sudoにパスワードが要るユーザーなら `--ask-become-pass` も付ける
+**5. 流す。** 入れるDBの方だけでよい
 
 ```bash
 ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass
@@ -207,9 +207,12 @@ ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass
 ansible-playbook -i inventory.ini mysql.yml --ask-vault-pass
 ```
 
+sudoできる一般ユーザーで流すときや、別のサーバーから流すときは、下の
+[どこから、どのユーザーで流すか](#どこからどのユーザーで流すか)を見る。
+
 最後の行が `failed=0` なら成功。何度流してもよく、変わった所だけが直る。
 
-**6. 確かめる。** `<DB>` は `postgresql` か `mysql`
+**6. 確かめる。** DBサーバーで `sudo -i` でrootになってから行う。`<DB>` は `postgresql` か `mysql`
 
 ```bash
 systemctl start db-backup-full@<DB>
@@ -220,6 +223,35 @@ tail -n 20 /var/log/db-backup/db-backup.log
 `job=full` と `job=log` の両方で `step=job result=SUCCESS` が出ればよい。
 
 **7. 戻す練習をする。** 復元手順のP4(PostgreSQL)かM5(MySQL)。動いているDBには触らずに試せる。
+
+### どこから、どのユーザーで流すか
+
+**rootで直接ログインしなくてよい。** 一般ユーザーでログインし、必要なところだけsudoでrootになる。
+rootのSSHログインを禁止したサーバーでも流せる。
+
+```mermaid
+flowchart LR
+  c["流すサーバー<br/>playbook、secrets.yml"] -->|"SSH<br/>一般ユーザー"| u["DBサーバー<br/>一般ユーザー"]
+  u -->|"sudo"| r["root<br/>設定する"]
+  r -->|"切り替え"| a["DBの管理者<br/>専用ユーザーを作る"]
+```
+
+| 流す場所 | `inventory.ini` の書き方 |
+|---|---|
+| DBサーバーの中 | `pg01 ansible_connection=local` |
+| 別のサーバーから | `pg01 ansible_host=<IP> ansible_user=<一般ユーザー>` |
+
+どちらも、sudoのパスワードを聞かせる `--ask-become-pass` を付ける。
+
+```bash
+ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass --ask-become-pass
+```
+
+- 一般ユーザーは、sudoで**全部のコマンド**を実行できる必要がある(RHELなら `wheel` グループに入れる)。
+  Ansibleはsudoで動かすコマンドが毎回変わるので、コマンドを絞ったsudoの設定では動かない。
+- DBサーバーで手で打つコマンド(確認や復元)は、`sudo -i` でrootになってから打つ。
+- 別のサーバーから流すと、`ansible-core` も `secrets.yml` もDBサーバーに置かずに済む。DBサーバーにはSSHの鍵
+  (`ssh-copy-id`)とPython 3が要る。流すサーバーが止まっても、バックアップは動き続ける。
 
 ## playbookがすること
 

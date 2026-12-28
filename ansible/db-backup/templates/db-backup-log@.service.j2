@@ -6,8 +6,8 @@ After=network-online.target {{ postgresql_service }}.service {{ mysql_service }}
 
 [Service]
 Type=oneshot
-User=db_backup
-Group=db_backup
+User={{ backup_os_user }}
+Group={{ backup_os_user }}
 UMask=0027
 # DBの処理を優先する
 Nice=10

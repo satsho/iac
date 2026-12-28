@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # PostgreSQL: フル=pg_basebackup、ログ=WAL
 #
-# DBには専用ロール db_backup でつなぐ(スーパーユーザーではない。
+# DBには専用ロール($DB_USER) でつなぐ(スーパーユーザーではない。
 # 同じ名前のOSユーザーだけが、ソケット経由でなれる)。
 #
 # WALは2段階で保管する。
@@ -12,7 +12,7 @@
 INCOMING_DIR="${ENGINE_DIR:?}/incoming"
 
 pg_query() {
-  psql -XAtq -v ON_ERROR_STOP=1 -U db_backup -p "$PG_PORT" -d postgres -c "$1"
+  psql -XAtq -v ON_ERROR_STOP=1 -U "$DB_USER" -p "$PG_PORT" -d postgres -c "$1"
 }
 
 postgresql_backup_full() {
@@ -21,7 +21,7 @@ postgresql_backup_full() {
 
 postgresql_dump_full() {
   local out=$1
-  pg_basebackup -U db_backup -p "$PG_PORT" -D "$out" --format=tar --wal-method=stream \
+  pg_basebackup -U "$DB_USER" -p "$PG_PORT" -D "$out" --format=tar --wal-method=stream \
     --compress="$PG_COMPRESS" --checkpoint=fast --no-password --label="db-backup"
   # client-zstdではpg_wal.tarだけ圧縮されないので、ここで圧縮する
   if [[ -f $out/pg_wal.tar ]]; then zstd -q --rm "$out/pg_wal.tar"; fi

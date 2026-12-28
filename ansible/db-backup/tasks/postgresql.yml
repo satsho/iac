@@ -16,7 +16,7 @@
   ansible.builtin.file:
     path: "{{ backup_root }}/postgresql{{ item }}"
     state: directory
-    owner: db_backup
+    owner: "{{ backup_os_user }}"
     group: postgres
     mode: "2750"
   loop: ["", /full, /log]
@@ -33,7 +33,7 @@
     path: "{{ backup_root }}/postgresql/incoming"
     state: directory
     owner: postgres
-    group: db_backup
+    group: "{{ backup_os_user }}"
     mode: "2770"
 
 # SELinux: PostgreSQL(postgresql_t)が専用領域にWALを書けるようにする
@@ -79,35 +79,83 @@
 - name: Apply the PostgreSQL configuration
   ansible.builtin.meta: flush_handlers
 
-# バックアップ用ロール。スーパーユーザーにはせず、同じ名前のOSユーザーがソケットで
+# DBの管理者として接続する。普通はパスワードを聞かれない(聞かれるDBのときだけ使われる)
+- name: Read the PostgreSQL roles
+  ansible.builtin.command: >-
+    {{ postgresql_admin_command }}
+    -c "SELECT concat_ws(':', rolname, CASE WHEN rolpassword IS NULL THEN 'nopassword' ELSE 'password' END,
+    CASE WHEN rolreplication AND NOT rolsuper THEN 'backup' ELSE 'other' END)
+    FROM pg_authid WHERE rolname IN ('{{ postgresql_admin_user }}', '{{ backup_db_user }}')"
+  args:
+    chdir: /
+  environment:
+    PGPASSWORD: "{{ postgresql_admin_password }}"
+  register: postgresql_roles
+  changed_when: false
+  failed_when: false
+
+- name: Check the connection as the administrator
+  ansible.builtin.assert:
+    that: postgresql_roles.rc == 0
+    fail_msg: >-
+      PostgreSQLの管理者 {{ postgresql_admin_user }} で接続できません。接続にパスワードが要るなら、
+      postgresql_admin_password を secrets.yml に正しく書いてください。{{ postgresql_roles.stderr }}
+
+# 下で接続の許可を絞るので、ほかの人が使っているロールなら触らない
+- name: Check that the backup role is not used by someone else
+  ansible.builtin.assert:
+    that: >-
+      postgresql_roles.stdout_lines | select('match', backup_db_user ~ ':')
+      | difference([backup_db_user ~ ':nopassword:backup']) | length == 0
+    fail_msg: PostgreSQLの {{ backup_db_user }} は、既に別の用途で使われています。backup_db_user を、使っていない名前に変えてください
+
+# バックアップ用ロール。スーパーユーザーにはせず、専用のOSユーザーがソケットで
 # 接続したときだけ使える。パスワードは無く、ネットワーク越しには使えない
+- name: Map the OS user to the backup role
+  ansible.builtin.blockinfile:
+    path: "{{ postgresql_hba_dir }}/pg_ident.conf"
+    marker: "# {mark} db-backup"
+    block: |
+      # 対応表の名前  OSのユーザー  DBのユーザー
+      backup {{ backup_os_user }} {{ backup_db_user }}
+  notify: Reload PostgreSQL
+
 - name: Allow the backup role over the local socket only
   ansible.builtin.blockinfile:
     path: "{{ postgresql_hba_dir }}/pg_hba.conf"
     insertbefore: BOF
     marker: "# {mark} db-backup"
     block: |
-      local replication,postgres db_backup peer
-      local all db_backup reject
-      host all,replication db_backup all reject
+      local replication,postgres {{ backup_db_user }} peer map=backup
+      local all {{ backup_db_user }} reject
+      host all,replication {{ backup_db_user }} all reject
   notify: Reload PostgreSQL
 
-- name: Look for the backup role
-  ansible.builtin.command: >-
-    runuser -u postgres -- psql -XAt -p {{ postgresql_port }}
-    -c "SELECT 1 FROM pg_roles WHERE rolname = 'db_backup'"
-  args:
-    chdir: /
-  register: postgresql_backup_role
-  changed_when: false
-
 - name: Create the backup role
-  ansible.builtin.command: runuser -u postgres -- psql -X -p {{ postgresql_port }} -v ON_ERROR_STOP=1
+  ansible.builtin.command: "{{ postgresql_admin_command }}"
   args:
     chdir: /
-    stdin: "{{ lookup('ansible.builtin.file', 'postgresql-backup-role.sql') }}"
-  when: postgresql_backup_role.stdout != '1'
+    stdin: "{{ lookup('ansible.builtin.template', 'postgresql-backup-role.sql.j2') }}"
+  environment:
+    PGPASSWORD: "{{ postgresql_admin_password }}"
+  when: (backup_db_user ~ ':nopassword:backup') not in postgresql_roles.stdout_lines
   changed_when: true
+
+# log_statement: DBのログにパスワードが残らないようにする
+- name: Set the password of the administrator
+  ansible.builtin.command: "{{ postgresql_admin_command }}"
+  args:
+    chdir: /
+    stdin: |
+      SET log_statement = 'none';
+      SET log_min_duration_statement = -1;
+      SET log_min_error_statement = 'panic';
+      ALTER ROLE {{ postgresql_admin_user }} PASSWORD '{{ postgresql_admin_password | replace("'", "''") }}';
+  when:
+    - postgresql_admin_password | length > 0
+    - postgresql_roles.stdout_lines | select('match', postgresql_admin_user ~ ':password:') | length == 0
+  changed_when: true
+  no_log: true
 
 - name: Apply the access rules of the backup role
   ansible.builtin.meta: flush_handlers

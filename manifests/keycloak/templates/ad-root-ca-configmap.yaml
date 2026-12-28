@@ -1,0 +1,11 @@
+# AD CS(ad.focus4.net)のルートCA証明書。中身(values.yamlのadRootCA.pem)は
+# values.yaml参照。KeycloakがADのLDAPS(dc01.ad.focus4.net:636)の証明書を
+# 検証するのに使う(deployment.yamlのKC_TRUSTSTORE_PATHS参照)。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ad-root-ca
+  namespace: {{ .Release.Namespace }}
+data:
+  ad-root-ca.pem: |
+{{ .Values.adRootCA.pem | indent 4 }}

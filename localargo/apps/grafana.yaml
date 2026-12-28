@@ -1,4 +1,4 @@
-# grafana-admin シークレットを事前に作成しておくこと(manifests/grafana/deployment.yaml参照)。
+# grafana-admin シークレットを事前に作成しておくこと(manifests/grafana/templates/deployment.yaml参照)。
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata:

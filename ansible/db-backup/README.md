@@ -36,7 +36,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  timer["systemdのタイマー"] -->|"1日1回 / 5分おき"| job["db-backup<br/>OSユーザー db_backup で動く"]
+  timer["systemdのタイマー"] -->|"1日1回 / 5分おき"| job["db-backup<br/>OSユーザー backup_user で動く"]
   db[("PostgreSQL<br/>または MySQL")] -->|"読むだけ<br/>(パスワード無し)"| job
   job --> disk[("/backup<br/>3日分")]
   disk -->|"設定したときだけ"| remote[("転送先<br/>S3互換 / SFTP")]
@@ -92,7 +92,21 @@ DBのパスワードは、無くても動く。理由は次の章。DBが既に�
 |---|---|---|---|
 | 入れるとき(PostgreSQL) | root → `postgres` に切り替え | `postgres`(管理者) | 専用ユーザーを作る |
 | 入れるとき(MySQL) | root | `root`(管理者) | 専用ユーザーを作る、管理者を守る |
-| 毎日のバックアップ | `db_backup` | `db_backup`(読むだけ) | バックアップを取る |
+| 毎日のバックアップ(PostgreSQL) | `backup_user` | `postgresql_backup`(読むだけ) | バックアップを取る |
+| 毎日のバックアップ(MySQL) | `backup_user` | `mysql_backup`(読むだけ) | バックアップを取る |
+
+`backup_user`、`postgresql_backup`、`mysql_backup` は、元からいるユーザーではない。**無ければplaybookが作る。**
+既にあるDBにも、最初はいない。だから、作る権限のある管理者で一度だけ接続する。
+
+| 名前を変えたいもの | 変数 | 既定 |
+|---|---|---|
+| バックアップ専用のOSユーザー | `vars/common.yml` の `backup_os_user` | `backup_user` |
+| バックアップ専用のDBユーザー | `vars/<DB>.yml` の `backup_db_user` | `postgresql_backup`、`mysql_backup` |
+| DBの管理者 | `vars/postgresql.yml` の `postgresql_admin_user`、`vars/mysql.yml` の `mysql_admin_user` | `postgres`、`root` |
+
+- `backup_db_user` に書いた名前が、既に別の用途で使われていたら、そのユーザーには触らずに止まる。
+- `backup_os_user` を後から変えると、前のOSユーザーを改名する。`backup_db_user` を後から変えると、新しいDBユーザーを作る。
+  前のDBユーザーは残るので、手で消す。
 
 ### パスワード無しで接続できる理由
 
@@ -100,36 +114,37 @@ DBのパスワードは、無くても動く。理由は次の章。DBが既に�
 
 ```mermaid
 sequenceDiagram
-  participant A as OSユーザー db_backup
+  participant A as OSユーザー backup_user
   participant K as OS(カーネル)
-  participant D as DB
-  A->>D: db_backup として入りたい(ソケット経由)
+  participant D as DB(MySQLの例)
+  A->>D: mysql_backup として入りたい(ソケット経由)
   D->>K: この接続の相手は、OSの誰?
-  K-->>D: db_backup
-  D-->>A: 名前が同じなので許可
-  Note over A,D: 別のOSユーザーが db_backup を名乗ると、名前が違うので拒否
+  K-->>D: backup_user
+  D-->>A: mysql_backup は backup_user だけに許す決まり。合っているので許可
+  Note over A,D: ほかのOSユーザーが mysql_backup を名乗っても、拒否
 ```
 
 - 「ソケット」は、同じサーバーの中だけで使う接続口。ネットワークの向こうからは使えない。
 - 誰からの接続かはOSが答えるので、ユーザー名を偽れない。
-- OSの `db_backup` は、ログインできず、パスワードも無い。なれるのはrootだけ。
-- `db_backup` にはパスワードが存在しないので、ファイルに書く必要も、漏れる心配も無い。
+- OSの `backup_user` は、ログインできず、パスワードも無い。なれるのはrootだけ。
+- `postgresql_backup` と `mysql_backup` にはパスワードが存在しないので、ファイルに書く必要も、漏れる心配も無い。
 
-DBでの呼び名は、PostgreSQLが `peer`、MySQLが `auth_socket`。どちらもDBに付属の機能で、設定はplaybookが行う。
+DBでの呼び名は、PostgreSQLが `peer`、MySQLが `auth_socket`。どちらもDBに付属の機能で、「どのOSユーザーを、どのDBユーザーとして
+通すか」の設定はplaybookが行う。
 入れたあとに、自分の目で確かめられる。
 
 ```bash
-# PostgreSQL: 1つ目は入れる。2つ目は名前が違うので断られる
+# PostgreSQL: 1つ目は入れる。2つ目は、OSのユーザーが違うので断られる
 cd /
-runuser -u db_backup -- psql -U db_backup -d postgres -c 'SELECT current_user'
-runuser -u postgres  -- psql -U db_backup -d postgres -c 'SELECT current_user'
+runuser -u backup_user -- psql -U postgresql_backup -d postgres -c 'SELECT current_user'
+runuser -u postgres    -- psql -U postgresql_backup -d postgres -c 'SELECT current_user'
 ```
 
 ```bash
-# MySQL: 1つ目は入れる。2つ目は名前が違うので断られる
+# MySQL: 1つ目は入れる。2つ目は、OSのユーザーが違うので断られる
 cd /
-runuser -u db_backup -- mysql --defaults-extra-file=/etc/db-backup/mysql.cnf -e 'SELECT CURRENT_USER()'
-mysql -udb_backup -e 'SELECT CURRENT_USER()'
+runuser -u backup_user -- mysql --defaults-extra-file=/etc/db-backup/mysql.cnf -e 'SELECT CURRENT_USER()'
+mysql -umysql_backup -e 'SELECT CURRENT_USER()'
 ```
 
 ### DBの管理者のパスワード
@@ -261,8 +276,8 @@ ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass --ask-become-p
 |---|---|---|---|
 | 確認 | (いつも) | `secrets.yml` を読む。OS、ディスク、転送の設定を確かめる | 無し |
 | 1. ディスク | `disk` | 道具を入れる。空のディスクをフォーマットし、`/backup` にマウントする | 無し |
-| 2. スクリプト | `scripts` | OSの `db_backup` を作る。スクリプト、設定、転送用のキー、systemdのserviceを置く | 無し |
-| 3. DB | `db` | DBを入れて初期化する。ログを残す設定を足す。DBの `db_backup` を作る | **設定が変わったら再起動** |
+| 2. スクリプト | `scripts` | OSの `backup_user` を作る。スクリプト、設定、転送用のキー、systemdのserviceを置く | 無し |
+| 3. DB | `db` | DBを入れて初期化する。ログを残す設定を足す。専用のDBユーザーを作る | **設定が変わったら再起動** |
 | 4. タイマー | `timers` | 1日1回と5分おきのタイマーを動かす。フルが1つも無ければ、すぐに取り始める | 無し |
 
 ### 一部だけ流す
@@ -300,6 +315,7 @@ ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass --step
 |---|---|---|
 | 入れ方と版 | RHEL標準のPostgreSQL 16 / MySQL 8.4 | 途中で止まるか、別のDBがもう1つできる |
 | データの場所 | `/var/lib/pgsql/data`、`/var/lib/mysql` | PostgreSQLは、標準の場所に空のDBを新しく作る |
+| 管理者 | `postgres`、`root` で接続できる | 管理者の名前を `*_admin_user` に書く。MySQLはパスワードも書く |
 | 管理者のパスワード | 無い。または `secrets.yml` に[書いた](#dbの管理者のパスワード) | 途中で止まる(DBの設定を変えて再起動した後)。書いて流し直す |
 | PostgreSQLの `archive_command` | 未設定 | 上書きされ、今のログ保存が止まる |
 | ポート、`server_id` | 5432、1 | `vars/<DB>.yml` の値に変わる。先に合わせておく |
@@ -324,7 +340,7 @@ ansible-vaultを読むのは**Ansibleだけ**。バックアップのスクリ�
 
 1. `secrets.yml` は暗号化されたまま、Ansibleを実行する機械に置く
 2. 実行するときに、人がパスワードを入れる。Ansibleがその場で復号する
-3. DBサーバーの `/etc/db-backup/` に、**平文で**書く(rootと `db_backup` だけが読める)
+3. DBサーバーの `/etc/db-backup/` に、**平文で**書く(rootと `backup_user` だけが読める)
 4. 夜中のバックアップは3を読む。だから、パスワードは要らない
 
 vaultのパスワードは、どのファイルにも保存されない。**パスワード管理ツールなどに控えておく。** 忘れると
@@ -342,7 +358,7 @@ files/lib/transfer-s3.sh   転送の方式: S3互換のオブジェクトスト�
 files/lib/transfer-sftp.sh 転送の方式: SFTP
 files/lib/retention.sh     専用領域の世代整理
 files/pg-archive-wal       PostgreSQLのarchive_command
-files/*.sql                バックアップ専用のDBユーザー(PostgreSQL / MySQL)
+templates/*.sql.j2         バックアップ専用のDBユーザー(PostgreSQL / MySQL)
 templates/                 設定ファイル、systemdのserviceとtimer、logrotate
 ```
 
@@ -406,33 +422,33 @@ systemctl list-timers 'db-backup-*'  # 次の実行時刻
 
 ## セキュリティ
 
-バックアップはrootではなく、専用のユーザー `db_backup` が行う。
+バックアップはrootではなく、専用のユーザー `backup_user` が行う。
 
 | | できること | できないこと |
 |---|---|---|
-| OSの `db_backup` | バックアップの読み書き、MySQLのデータファイルとバイナリログの読み取り | ログイン、sudo、スクリプト・設定・キーの変更、timerの停止 |
-| PostgreSQLの `db_backup` | 全体の複製(`REPLICATION`)、WALの切り替え、監視 | 表の作成・変更、設定変更、ユーザー作成 |
-| MySQLの `db_backup` | すべての表の読み取り、バイナリログの切り替え | 表の作成・変更、ユーザー作成、バイナリログの削除、停止 |
+| OSの `backup_user` | バックアップの読み書き、MySQLのデータファイルとバイナリログの読み取り | ログイン、sudo、スクリプト・設定・キーの変更、timerの停止 |
+| PostgreSQLの `postgresql_backup` | 全体の複製(`REPLICATION`)、WALの切り替え、監視 | 表の作成・変更、設定変更、ユーザー作成 |
+| MySQLの `mysql_backup` | すべての表の読み取り、バイナリログの切り替え | 表の作成・変更、ユーザー作成、バイナリログの削除、停止 |
 
-DBの `db_backup` にパスワードは無い。OSの `db_backup` がそのホストの中から接続したときだけ使える。
+どちらのDBユーザーにもパスワードは無い。OSの `backup_user` がそのホストの中から接続したときだけ使える。
 
 | 場所 | 所有者 | 読める | 書ける・消せる |
 |---|---|---|---|
-| `/backup/mysql` | db_backup | db_backup | db_backup |
-| `/backup/postgresql/{full,log}` | db_backup | db_backup、postgres(復元のため) | db_backup |
-| `/backup/postgresql/incoming`(WALの受け取り口) | postgres | 同左とdb_backup | 同左とdb_backup |
-| `/var/log/db-backup` | db_backup | db_backup | db_backup |
-| `/etc/db-backup`(転送用のキーを含む) | root | db_backup | rootだけ |
+| `/backup/mysql` | backup_user | backup_user | backup_user |
+| `/backup/postgresql/{full,log}` | backup_user | backup_user、postgres(復元のため) | backup_user |
+| `/backup/postgresql/incoming`(WALの受け取り口) | postgres | 同左とbackup_user | 同左とbackup_user |
+| `/var/log/db-backup` | backup_user | backup_user | backup_user |
+| `/etc/db-backup`(転送用のキーを含む) | root | backup_user | rootだけ |
 | スクリプト、systemdのunit | root | 全員 | rootだけ |
 
 - `full/` と `log/` に、専用ユーザー以外が所有する・書けるファイルがあれば、バックアップを失敗にしてログに出す。
 - systemdの制限で、ジョブが書き込めるのは専用領域とログだけにしてある。
 - 機密情報はリポジトリに置かない。転送用のキーは暗号化した `secrets.yml` に書く。DBホスト上のキーは平文だが、
-  rootと `db_backup` しか読めない。
+  rootと `backup_user` しか読めない。
 
 **この仕組みだけでは防げないこと:**
 
-- rootを取られたら、手元のバックアップもログもtimerも守れない。`db_backup` を取られたら、バックアップとログは
+- rootを取られたら、手元のバックアップもログもtimerも守れない。`backup_user` を取られたら、バックアップとログは
   守れない。どちらも転送先での消去・上書き防止(下の「転送」)と、ログを別のサーバーへ送ることで備える。
 - `sudo` で全部できるユーザーはrootと同じ。DBホストのsudoは絞る。
 - DBの管理者(`postgres`、MySQLの `root`)を取られたら、まだ保管庫に移っていない直近約5分のWALは改変できる。

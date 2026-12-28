@@ -15,7 +15,14 @@ backup_log_schedule: "*:0/5"
 
 mysql_server_id: 1
 
-# DBの管理者 root のパスワード。ここには書かず、secrets.yml(暗号化したファイル)に書く。
+# バックアップ専用のDBユーザー。DBの中身を読む。無ければplaybookが作るので、ほかで使っていない名前にする。
+# パスワードは無く、backup_os_user が同じサーバーの中から来たときだけ通す
+backup_db_user: mysql_backup
+
+# DBの管理者。playbookはこのユーザーで接続して、バックアップ専用のユーザーを作る。
+# 既にあるDBで root を使えないときは、root と同じ権限を持つユーザーを書く(パスワードも必ず書く)
+mysql_admin_user: root
+# 管理者のパスワード。ここには書かず、secrets.yml(暗号化したファイル)に書く。
 # 空: パスワード無し。OSのrootだけがDBのrootになれる(おすすめ)
 # 書く: 新しいDBならこのパスワードを付ける。既にあるDBなら、これで接続する
 mysql_admin_password: ""

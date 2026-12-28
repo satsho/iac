@@ -20,13 +20,13 @@ mysql_service: mysqld
 mysql_conf_dropin: /etc/my.cnf.d/zz-db-backup.cnf
 mysql_socket: /var/lib/mysql/mysql.sock
 # playbookがDBの管理者として接続するコマンド。個人の設定(~/.my.cnf 等)は読まない
-mysql_admin_command: mysql --no-defaults --no-login-paths -uroot --socket={{ mysql_socket }}
-postgresql_admin_command: runuser -u postgres -- psql -XAtw -v ON_ERROR_STOP=1 -p {{ postgresql_port }}
-# files/mysql-backup-user.sql を実行した後の SHOW GRANTS の結果。違えば付け直す
+mysql_admin_command: mysql --no-defaults --no-login-paths -u{{ mysql_admin_user }} --socket={{ mysql_socket }}
+postgresql_admin_command: runuser -u postgres -- psql -XAtw -v ON_ERROR_STOP=1 -U {{ postgresql_admin_user }} -d postgres -p {{ postgresql_port }}
+# templates/mysql-backup-user.sql.j2 を実行した後の SHOW GRANTS の結果。違えば付け直す
 mysql_backup_expected_grants:
-  - GRANT SELECT, PROCESS, REPLICATION CLIENT, SHOW VIEW, EVENT, TRIGGER ON *.* TO `db_backup`@`localhost`
-  - GRANT FLUSH_TABLES ON *.* TO `db_backup`@`localhost`
-  - GRANT EXECUTE ON PROCEDURE `mysql`.`db_backup_rotate_log` TO `db_backup`@`localhost`
+  - GRANT SELECT, PROCESS, REPLICATION CLIENT, SHOW VIEW, EVENT, TRIGGER ON *.* TO `{{ backup_db_user }}`@`localhost`
+  - GRANT FLUSH_TABLES ON *.* TO `{{ backup_db_user }}`@`localhost`
+  - GRANT EXECUTE ON PROCEDURE `mysql`.`db_backup_rotate_log` TO `{{ backup_db_user }}`@`localhost`
 # データディレクトリの外にある設定ファイル。フルと一緒に保存する(PostgreSQLは中にある)
 backup_config_paths:
   postgresql: ""

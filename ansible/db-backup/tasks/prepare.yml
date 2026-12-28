@@ -18,6 +18,17 @@
     fail_msg: 対応するOSはRHEL 10だけです。backup_device と backup_transfer_method を確認してください
   tags: always
 
+- name: Check the names of the users
+  ansible.builtin.assert:
+    that:
+      - backup_os_user is match('^[a-z_][a-z0-9_]{0,30}$')
+      - backup_db_user is match('^[a-z_][a-z0-9_]{0,30}$')
+      - backup_os_user not in ['root', 'postgres', 'mysql']
+      - backup_db_user not in ['root', 'postgres', mysql_admin_user | default(''), postgresql_admin_user | default('')]
+    fail_msg: >-
+      backup_os_user と backup_db_user には、管理者ではない専用の名前を書いてください(英小文字・数字・_ で31文字まで)
+  tags: always
+
 - name: Check the S3 settings
   ansible.builtin.assert:
     that:

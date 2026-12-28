@@ -1,0 +1,6 @@
+-- バックアップ用ロール。必要な権限だけを付ける
+BEGIN;
+CREATE ROLE {{ backup_db_user }} LOGIN REPLICATION;
+GRANT pg_monitor TO {{ backup_db_user }};
+GRANT EXECUTE ON FUNCTION pg_switch_wal() TO {{ backup_db_user }};
+COMMIT;

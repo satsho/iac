@@ -261,3 +261,4 @@ tail -n 20 /var/log/db-backup/db-backup.log
 | PostgreSQLが `requested recovery stop point is before consistent recovery point` で止まる | フルが指定時刻より新しい。1つ前のフルを使う |
 | PostgreSQLで、2回目の復元が思った時点に戻らない | 1回目の復元後の履歴(タイムライン2以降)をたどっている。`recovery_target_timeline = '1'`(元の番号)を `postgresql.auto.conf` に足す |
 | PostgreSQLのログに `already exists with different content` と出続ける | 同じクラスタのコピーが同じ置き場に書いている。どちらかの `archive_mode` を止める |
+| 復元した後、バックアップが接続できずに失敗する | 専用のDBユーザーを変える前に取ったフルを戻した。`postgresql.yml` を `--tags db` で流し直す |

@@ -287,3 +287,4 @@ rm -rf /var/lib/mysql-restore
 | フルが `Lock wait timeout exceeded` で失敗する | 位置を読むときに、長いクエリや終わっていないトランザクションを60秒待ってあきらめた。`SHOW PROCESSLIST` で相手を確かめ、`systemctl start db-backup-full@mysql` で取り直す |
 | フルが `Table definition has changed` や `doesn't exist` で失敗する | 取得中に `ALTER TABLE` や `DROP TABLE` が走った。終わってから取り直す。フルの時刻と重ねない |
 | フルが `references invalid table(s)` で失敗する | 元の表が無くなった、壊れたビューがある。直すか消してから取り直す |
+| 復元した後、バックアップが接続できずに失敗する | 専用のDBユーザーを変える前に取ったフルを戻した。`mysql.yml` を `--tags db` で流し直す |

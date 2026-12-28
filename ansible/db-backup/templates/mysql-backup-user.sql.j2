@@ -1,0 +1,14 @@
+-- バックアップ用アカウント。OSの {{ backup_os_user }} がソケットで接続したときだけ使える(パスワード無し)。
+-- 読む権限だけを付ける。権限を変えたら vars/rhel10.yml の mysql_backup_expected_grants も直す
+
+-- バイナリログの切り替えに要るRELOAD権限は、バイナリログを全部消す RESET BINARY LOGS も許してしまう。
+-- 権限は渡さず、切り替えだけをする手続きを呼ばせる
+DROP PROCEDURE IF EXISTS mysql.db_backup_rotate_log;
+CREATE PROCEDURE mysql.db_backup_rotate_log() SQL SECURITY DEFINER FLUSH BINARY LOGS;
+
+CREATE USER IF NOT EXISTS '{{ backup_db_user }}'@'localhost' IDENTIFIED WITH auth_socket AS '{{ backup_os_user }}';
+ALTER USER '{{ backup_db_user }}'@'localhost' IDENTIFIED WITH auth_socket AS '{{ backup_os_user }}';
+REVOKE ALL PRIVILEGES, GRANT OPTION FROM '{{ backup_db_user }}'@'localhost';
+GRANT SELECT, SHOW VIEW, TRIGGER, EVENT, PROCESS, REPLICATION CLIENT ON *.* TO '{{ backup_db_user }}'@'localhost';
+GRANT FLUSH_TABLES ON *.* TO '{{ backup_db_user }}'@'localhost';
+GRANT EXECUTE ON PROCEDURE mysql.db_backup_rotate_log TO '{{ backup_db_user }}'@'localhost';

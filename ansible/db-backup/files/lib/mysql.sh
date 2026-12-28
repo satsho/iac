@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # MySQL: フル=mysqldump、ログ=バイナリログ
 
-# DBには専用アカウント db_backup でつなぐ(同じ名前のOSユーザーだけが、ソケット経由でなれる)。
+# DBには専用アカウントでつなぐ(名前は mysql.cnf にある。専用のOSユーザーだけが、ソケット経由でなれる)。
 # バイナリログのファイルは、mysqlグループの読み取り権限で読む。
 MYSQL_CNF=/etc/db-backup/mysql.cnf
 

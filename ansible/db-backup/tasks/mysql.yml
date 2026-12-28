@@ -13,7 +13,7 @@
 # バイナリログはmysqlグループが読める(書けない)権限で作られる
 - name: Let the backup user read the binary logs
   ansible.builtin.user:
-    name: db_backup
+    name: "{{ backup_os_user }}"
     groups: mysql
     append: true
 
@@ -21,8 +21,8 @@
   ansible.builtin.file:
     path: "{{ backup_root }}/mysql{{ item }}"
     state: directory
-    owner: db_backup
-    group: db_backup
+    owner: "{{ backup_os_user }}"
+    group: "{{ backup_os_user }}"
     mode: "0700"
   loop: ["", /full, /log]
 
@@ -42,7 +42,7 @@
 - name: Apply the MySQL configuration
   ansible.builtin.meta: flush_handlers
 
-# ここから、DBの管理者 root として接続する
+# ここから、DBの管理者として接続する
 # 新しいDBと、auth_socketのDBには、パスワード無しで接続できる
 - name: Try to connect without a password
   ansible.builtin.command: "{{ mysql_admin_command }} -e 'SELECT 1'"
@@ -58,7 +58,7 @@
 - name: Read the MySQL accounts
   ansible.builtin.command: >-
     {{ mysql_admin_command }} -NB
-    -e "SELECT CONCAT(user, ':', plugin) FROM mysql.user WHERE user IN ('root', 'db_backup') AND host = 'localhost'
+    -e "SELECT CONCAT(user, ':', plugin, ':', authentication_string) FROM mysql.user WHERE user IN ('root', '{{ backup_db_user }}') AND host = 'localhost'
     UNION ALL SELECT CONCAT('plugin:', plugin_name) FROM information_schema.plugins WHERE plugin_name = 'auth_socket' AND plugin_status = 'ACTIVE'"
   environment: "{{ mysql_admin_env }}"
   register: mysql_accounts
@@ -69,10 +69,18 @@
   ansible.builtin.assert:
     that: mysql_accounts.rc == 0
     fail_msg: >-
-      MySQLの root で接続できません。root にパスワードがあるなら、mysql_admin_password を secrets.yml に
-      正しく書いてください。{{ mysql_accounts.stderr }}
+      MySQLの管理者 {{ mysql_admin_user }} で接続できません。パスワードがあるなら、mysql_admin_password を
+      secrets.yml に正しく書いてください。{{ mysql_accounts.stderr }}
 
-# パスワードをどこにも置かないため、OSの同じ名前のユーザーだけが入れるauth_socketを使う
+# 下で権限を付け直すので、ほかの人が使っているユーザーなら触らない
+- name: Check that the backup account is not used by someone else
+  ansible.builtin.assert:
+    that: >-
+      mysql_accounts.stdout_lines | select('match', backup_db_user ~ ':')
+      | reject('match', backup_db_user ~ ':auth_socket:') | length == 0
+    fail_msg: MySQLの {{ backup_db_user }} は、既に別の用途で使われています。backup_db_user を、使っていない名前に変えてください
+
+# パスワードをどこにも置かないため、決まったOSのユーザーだけが入れるauth_socketを使う
 - name: Load the auth_socket plugin
   ansible.builtin.command: "{{ mysql_admin_command }} -e \"INSTALL PLUGIN auth_socket SONAME 'auth_socket.so'\""
   environment: "{{ mysql_admin_env }}"
@@ -84,12 +92,14 @@
 - name: Protect the root account without a password
   ansible.builtin.command: "{{ mysql_admin_command }} -e \"ALTER USER 'root'@'localhost' IDENTIFIED WITH auth_socket\""
   when:
+    - mysql_admin_user == 'root'
     - mysql_admin_password | length == 0
-    - "'root:auth_socket' not in mysql_accounts.stdout_lines"
+    - "'root:auth_socket:' not in mysql_accounts.stdout_lines"
   changed_when: true
 
 - name: Protect the root account with the password
   when:
+    - mysql_admin_user == 'root'
     - mysql_admin_password | length > 0
     - mysql_passwordless_login.rc == 0
   block:
@@ -112,7 +122,7 @@
       no_log: true
 
 - name: Read the privileges of the backup account
-  ansible.builtin.command: "{{ mysql_admin_command }} -NB -e \"SHOW GRANTS FOR 'db_backup'@'localhost'\""
+  ansible.builtin.command: "{{ mysql_admin_command }} -NB -e \"SHOW GRANTS FOR '{{ backup_db_user }}'@'localhost'\""
   environment: "{{ mysql_admin_env }}"
   register: mysql_backup_grants
   changed_when: false
@@ -121,10 +131,10 @@
 - name: Create the backup account
   ansible.builtin.command: "{{ mysql_admin_command }}"
   args:
-    stdin: "{{ lookup('ansible.builtin.file', 'mysql-backup-user.sql') }}"
+    stdin: "{{ lookup('ansible.builtin.template', 'mysql-backup-user.sql.j2') }}"
   environment: "{{ mysql_admin_env }}"
   when: >-
-    'db_backup:auth_socket' not in mysql_accounts.stdout_lines
+    (backup_db_user ~ ':auth_socket:' ~ backup_os_user) not in mysql_accounts.stdout_lines
     or mysql_backup_grants.stdout_lines != mysql_backup_expected_grants
   changed_when: true
 
@@ -133,5 +143,5 @@
     src: mysql-client.cnf.j2
     dest: /etc/db-backup/mysql.cnf
     owner: root
-    group: db_backup
+    group: "{{ backup_os_user }}"
     mode: "0640"

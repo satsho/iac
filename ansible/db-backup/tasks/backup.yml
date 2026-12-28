@@ -1,9 +1,29 @@
 ---
 # バックアップのスクリプト・設定・systemdユニットを置く(DBには触らない)
+# 前に別の名前で作っていたら、改名する(番号が変わらないので、バックアップの所有者もそのまま)
+- name: Look for a backup user with another name
+  ansible.builtin.command: >-
+    awk -F: -v new={{ backup_os_user }} '$6 == "/var/lib/db-backup" && $1 != new {print $1}' /etc/passwd
+  register: old_backup_user
+  changed_when: false
+
+- name: Rename the backup user
+  ansible.builtin.command: "{{ item }}"
+  loop:
+    - groupmod --new-name {{ backup_os_user }} {{ old_backup_user.stdout }}
+    - usermod --login {{ backup_os_user }} {{ old_backup_user.stdout }}
+  when: old_backup_user.stdout | length > 0
+  # バックアップの実行中は改名できないので、終わるまで待つ
+  register: rename_backup_user
+  until: rename_backup_user is not failed
+  retries: 30
+  delay: 10
+  changed_when: true
+
 # バックアップ専用のユーザー。ログインできず、パスワードもsudoも無い
 - name: Create the backup user
   ansible.builtin.user:
-    name: db_backup
+    name: "{{ backup_os_user }}"
     comment: Database backup
     system: true
     home: /var/lib/db-backup
@@ -20,8 +40,8 @@
     mode: "{{ item.mode }}"
   loop:
     - {path: /usr/local/lib/db-backup, mode: "0755"}
-    - {path: /etc/db-backup, mode: "0750", group: db_backup}
-    - {path: /var/log/db-backup, mode: "0750", owner: db_backup, group: db_backup}
+    - {path: /etc/db-backup, mode: "0750", group: "{{ backup_os_user }}"}
+    - {path: /var/log/db-backup, mode: "0750", owner: "{{ backup_os_user }}", group: "{{ backup_os_user }}"}
 
 - name: Install the backup command
   ansible.builtin.copy:
@@ -42,7 +62,7 @@
     src: backup.conf.j2
     dest: "/etc/db-backup/backup-{{ engine }}.conf"
     owner: root
-    group: db_backup
+    group: "{{ backup_os_user }}"
     mode: "0640"
 
 - name: Install the transfer credentials
@@ -50,7 +70,7 @@
     src: "{{ item }}.j2"
     dest: "/etc/db-backup/{{ item }}-{{ engine }}"
     owner: root
-    group: db_backup
+    group: "{{ backup_os_user }}"
     mode: "0640"
   loop: "{{ backup_transfer_files[backup_transfer_method] }}"
   no_log: true
@@ -73,7 +93,7 @@
   ansible.builtin.copy:
     dest: /etc/tmpfiles.d/db-backup.conf
     content: |
-      d /run/db-backup 0700 db_backup db_backup -
+      d /run/db-backup 0700 {{ backup_os_user }} {{ backup_os_user }} -
     mode: "0644"
   notify: Create the lock directory
 

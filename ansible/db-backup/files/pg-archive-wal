@@ -2,7 +2,7 @@
 # PostgreSQLの archive_command: WALを圧縮して専用領域へ書き出す(postgresユーザーで動く)。
 #   archive_command = '/usr/local/bin/pg-archive-wal "%p" "%f" <出力先>'
 #
-# ここは受け取り口で、専用ユーザー(db_backup)が5分おきに保管庫(log/)へ移す。
+# ここは受け取り口で、専用のOSユーザーが5分おきに保管庫(log/)へ移す。
 # 0以外で終わるとPostgreSQLはWALを消さずに再試行するので、確実に書けたときだけ0を返す。
 set -euo pipefail
 umask 027

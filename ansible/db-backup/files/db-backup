@@ -23,11 +23,6 @@ usage() {
 
 [[ $# -eq 2 ]] || usage
 
-# 専用ユーザーで動く。rootで呼ばれたら切り替える(rootの権限では何もしない)
-BACKUP_USER=db_backup
-if [[ $EUID -eq 0 ]]; then exec runuser -u "$BACKUP_USER" -- "$0" "$@"; fi
-[[ $(id -un) == "$BACKUP_USER" ]] || { echo "db-backup: $BACKUP_USER で実行してください" >&2; exit 2; }
-
 ENGINE=$1
 JOB=$2
 case $ENGINE in postgresql | mysql) ;; *) usage ;; esac
@@ -35,11 +30,17 @@ case $JOB in full | log | transfer-full | transfer-log | retention) ;; *) usage 
 
 # 設定。サーバーに入っているDBの分だけある(AWS_* はaws CLIにも渡すのでexportする)
 CONF_FILE=/etc/db-backup/backup-$ENGINE.conf
-[[ -r $CONF_FILE ]] || { echo "db-backup: $CONF_FILE がありません" >&2; exit 2; }
+[[ -r $CONF_FILE ]] || { echo "db-backup: $CONF_FILE が無いか、読めません(rootで実行してください)" >&2; exit 2; }
+# 専用のOSユーザーで動く。rootで呼ばれたら切り替える(rootの権限では何もしない)
+if [[ $EUID -eq 0 ]]; then
+  # shellcheck source=/dev/null
+  exec runuser -u "$(source "$CONF_FILE" && echo "$BACKUP_USER")" -- "$0" "$@"
+fi
 set -a
 # shellcheck source=/dev/null
 source "$CONF_FILE"
 set +a
+[[ $(id -un) == "$BACKUP_USER" ]] || { echo "db-backup: $BACKUP_USER で実行してください" >&2; exit 2; }
 
 # shellcheck source=lib/common.sh
 source "$LIB_DIR/common.sh"

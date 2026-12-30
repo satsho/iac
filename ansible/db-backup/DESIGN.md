@@ -64,6 +64,7 @@ flowchart TB
 | `RESTORE-postgresql.md`、`RESTORE-mysql.md` | 復元手順。起きたことから手順を選ぶ表が先頭にある |
 | `inventory.example.ini` | どのサーバーに入れるかの見本。`inventory.ini` にコピーして使う |
 | `inventory.ini`(自分で作る) | 実際のサーバー。Gitに入れない |
+| `secrets.example.yml` | 書ける値の見本。`secrets.yml` にコピーして使う |
 | `secrets.yml`(自分で作る) | ディスク名、パスワード、転送先とキー。暗号化する。Gitに入れない |
 
 ### 設定の値
@@ -75,7 +76,8 @@ flowchart TB
 | `vars/mysql.yml` | MySQLだけ: ディスク、日数、時刻、`server_id`、DBユーザー名、管理者 |
 | `vars/rhel10.yml` | RHEL 10で決まる値: パッケージ名、データの場所、サービス名。普段は変えない |
 
-同じ名前の値は、`secrets-<DB>.yml` → `secrets.yml` → `vars/` の順に優先する。
+同じ名前の値は、`secrets-<DB>.yml` → `secrets.yml` → `vars/` の順に優先する
+(詳しくは[README](README.md#値の優先順位))。
 
 ### 入れる係(Ansible)
 

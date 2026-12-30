@@ -197,20 +197,17 @@ ls -l /dev/disk/by-id/
 `backup_device` に何も入っていなければ、xfsでフォーマットする。xfs/ext4以外のデータがあれば中止する。
 xfs/ext4のデータがあれば**そのままマウントして使う**ので、別の用途のディスクを書かないこと。
 
-**4. 秘密のファイルを作る。** ここで決めるパスワードを控えておく
+**4. 秘密のファイルを作る。** 見本 `secrets.example.yml` をコピーし、**先に暗号化してから**中身を直す
+(本物の値が、平文でディスクに残らない)。ここで決めるパスワードを控えておく
 
 ```bash
-ansible-vault create secrets.yml
+cp secrets.example.yml secrets.yml
+ansible-vault encrypt secrets.yml
+ansible-vault edit secrets.yml
 ```
 
-最低限要るのは、次の1行だけ。転送するなら、下の[転送](#転送)の値も書く。
-
-```yaml
-backup_device: /dev/disk/by-id/<調べた名前>
-```
-
-`vars/` と同じ名前の値を書くと、こちらが優先される。DBごとに変える値は、`secrets-postgresql.yml` と
-`secrets-mysql.yml` に分けて書ける(`secrets.yml` より優先される)。
+必ず書くのは `backup_device`(3で調べた名前)だけ。ほかは、使う行だけ先頭の `# ` を外して書き換える。
+転送の値の説明は、下の[転送](#転送)にある。どの値が優先されるかは[値の優先順位](#値の優先順位)を見る。
 
 **5. 流す。** 入れるDBの方だけでよい
 
@@ -333,6 +330,21 @@ ansible-playbook -i inventory.ini postgresql.yml --ask-vault-pass --step
 | 転送の方式と接続先 | `vars/common.yml` | `backup_transfer_*`、`backup_s3_*`、`backup_sftp_*` |
 | 再試行の回数と間隔 | `vars/common.yml` | `backup_transfer_retry_*` |
 | ログファイルを残す日数 | `vars/common.yml` | `backup_log_keep_days` |
+
+### 値の優先順位
+
+次の順に読み、**同じ名前の値は、後に読んだ方が勝つ。**
+
+| 順番 | ファイル | 書くもの |
+|---|---|---|
+| 1 | `vars/common.yml`、`vars/<DB>.yml` | 元の値。最初から全部書いてある |
+| 2 | `secrets.yml` | 上書きしたいものだけ |
+| 3 | `secrets-postgresql.yml`、`secrets-mysql.yml` | DBごとに変えたいものだけ。無くてもよい |
+
+- `backup_device` は元の値が空なので、2か3に必ず書く。
+- 時刻と残す日数も上書きできる。ただし時刻は2つのDBで元の値が違うので、`secrets.yml` に書くと同じ時刻に重なる。
+  `vars/<DB>.yml` か `secrets-<DB>.yml` に書く。
+- `backup_db_user` も、DBごとに分けて書く。
 
 ### 秘密の値の流れ
 

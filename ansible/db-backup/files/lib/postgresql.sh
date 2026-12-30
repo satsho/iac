@@ -2,7 +2,7 @@
 # PostgreSQL: フル=pg_basebackup、ログ=WAL
 #
 # DBには専用ロール($DB_USER) でつなぐ(スーパーユーザーではない。
-# 同じ名前のOSユーザーだけが、ソケット経由でなれる)。
+# 専用のOSユーザーだけが、ソケット経由でなれる)。
 #
 # WALは2段階で保管する。
 #   incoming/ PostgreSQLが書ける受け取り口。archive_command(pg-archive-wal)がここに書く

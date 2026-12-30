@@ -12,7 +12,7 @@ PostgreSQLとMySQLは別々のサーバーに入れる前提で、playbookも設
 | ログ(5分おき) | WAL(`archive_command` + `pg_switch_wal()`) | バイナリログ(`FLUSH BINARY LOGS`) |
 | 既定の時刻 | 02:10 | 03:10 |
 
-どちらもDBを止めずに取得する。
+どちらもDBを止めずに取得する。作りの詳しい説明は[設計書](DESIGN.md)。
 
 目次: [全体の図](#全体の図) / [始める前に決めること](#始める前に決めること) / [誰で接続するか](#誰で接続するか) /
 [使い方](#使い方) / [playbookがすること](#playbookがすること) / [毎日のバックアップがすること](#毎日のバックアップがすること) /
@@ -348,19 +348,7 @@ vaultのパスワードは、どのファイルにも保存されない。**パ�
 
 ## 構成
 
-```
-files/db-backup            入口。処理の順番だけを決める
-files/lib/common.sh        ログ出力、エラーハンドリング、再試行、二重起動の防止、容量チェック
-files/lib/postgresql.sh    取得(フル・ログ): PostgreSQL
-files/lib/mysql.sh         取得(フル・ログ): MySQL
-files/lib/transfer.sh      転送(フル・ログ)の共通部分
-files/lib/transfer-s3.sh   転送の方式: S3互換のオブジェクトストレージ
-files/lib/transfer-sftp.sh 転送の方式: SFTP
-files/lib/retention.sh     専用領域の世代整理
-files/pg-archive-wal       PostgreSQLのarchive_command
-templates/*.sql.j2         バックアップ専用のDBユーザー(PostgreSQL / MySQL)
-templates/                 設定ファイル、systemdのserviceとtimer、logrotate
-```
+どのファイルが何をするか、なぜこう作ったかは、[設計書(DESIGN.md)](DESIGN.md)にまとめてある。
 
 ## 毎日のバックアップがすること
 
@@ -535,4 +523,4 @@ backup_sftp_private_key: |
 ## 対象外
 
 - レプリカからの取得、クラスタ構成(Patroni、InnoDB Clusterなど)
-- MySQLのMyISAMなど、InnoDB以外の表への更新が多い環境(取得の終盤に更新が待たされる)
+- MySQLのMyISAMなど、InnoDB以外の表(取っている間に更新されると、中身がそろわない)

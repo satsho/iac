@@ -1,0 +1,15 @@
+# keycloak-db-credentials シークレットを事前にkubectlで直接作成しておくこと(README.md参照)。
+# 認証情報はGitOpsの管理対象外(公開リポジトリにコミットしたくないため)。
+# チャート側はシークレット名を参照するだけで、シークレット自体は作らない。
+
+image:
+  repository: postgres
+  tag: "17"
+
+secretName: keycloak-db-credentials
+
+# DB名は非機密なのでここに直接書く(ユーザー名・パスワードのみSecret側)。
+dbName: keycloak
+
+persistence:
+  size: 2Gi

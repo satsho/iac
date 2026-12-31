@@ -4,7 +4,9 @@
 
 image:
   repository: quay.io/keycloak/keycloak
-  tag: "26.0"
+  # フローティングなマイナーバージョンタグ("26.0")から、再現性のため
+  # 厳密なパッチバージョンに固定。更新する際は明示的にここを書き換えること。
+  tag: "26.8.4"
 
 replicaCount: 1
 

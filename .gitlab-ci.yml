@@ -104,7 +104,8 @@ manifests-lint:
   # 別途検証する。
   script:
     - apk add --no-cache helm
-    - find manifests localargo -name '*.yaml' -not -path '*/templates/*' -print0
+    - find manifests localargo -name '*.yaml' -not -path '*/templates/*'
+        -not -name 'Chart.yaml' -not -name 'values.yaml' -print0
         | xargs -0 /kubeconform -strict -ignore-missing-schemas -summary
     - for chart in $(find manifests -name Chart.yaml -exec dirname {} \;); do
         echo "Rendering ${chart}";

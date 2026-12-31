@@ -21,8 +21,10 @@ spec:
       containers:
         - name: keycloak
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          # start-dev(組み込みH2)から、PostgreSQL(manifests/keycloak-db/)を使う
+          # 本番相当のstartコマンドに切り替え済み。
           args:
-            - start-dev
+            - start
           env:
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
               valueFrom:
@@ -34,6 +36,20 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.adminSecretName }}
                   key: password
+            - name: KC_DB
+              value: postgres
+            - name: KC_DB_URL
+              value: {{ .Values.db.url | quote }}
+            - name: KC_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.secretName }}
+                  key: username
+            - name: KC_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.db.secretName }}
+                  key: password
             # keycloak.focus4.netのルート("/")をそのまま使うのでパスプレフィックスは
             # 設定しない(manifests/gateway/httproute-keycloak.yaml参照)。
             # TraefikがTLSを終端し内部へは平文HTTPで転送するため、外部から見た
@@ -43,6 +59,11 @@ spec:
               value: xforwarded
             - name: KC_HOSTNAME
               value: {{ .Values.hostname }}
+            # startコマンド(本番モード)はデフォルトでKeycloak自身にTLS終端を
+            # 要求するため、Traefikが前段でTLS終端する構成(HTTPで中継)に
+            # 合わせてHTTPでの待受を明示的に許可する。
+            - name: KC_HTTP_ENABLED
+              value: "true"
             # ADのLDAPS(dc01.ad.focus4.net:636)の証明書を検証するため、AD CSの
             # ルートCA証明書(ad-DC01-CA、公開鍵のみ)を信頼させる。
             # 中身はvalues.yamlのadRootCA.pem参照。

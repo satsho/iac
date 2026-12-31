@@ -1,4 +1,4 @@
-# keycloak-admin シークレットを事前に作成しておくこと(README.md参照)。
+# keycloak-admin / keycloak-db-credentials シークレットを事前に作成しておくこと(README.md参照)。
 # 認証はGitOpsの管理対象外(パスワードを公開リポジトリにコミットしたくないため)。
 # チャート側はシークレット名を参照するだけで、シークレット自体は作らない。
 
@@ -11,6 +11,13 @@ replicaCount: 1
 adminSecretName: keycloak-admin
 
 hostname: keycloak.focus4.net
+
+# 組み込みH2(dev-file、移行非サポート)からmanifests/keycloak-db/のPostgreSQLへ移行済み。
+# ユーザー名・パスワードはkeycloak-db側と同じSecret(keycloak-db-credentials)を参照する。
+db:
+  secretName: keycloak-db-credentials
+  # 同じnamespace内のkeycloak-db Serviceを指す。
+  url: "jdbc:postgresql://keycloak-db:5432/keycloak"
 
 service:
   type: NodePort

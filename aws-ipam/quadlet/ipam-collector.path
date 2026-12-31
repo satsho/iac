@@ -1,0 +1,9 @@
+[Unit]
+Description=AWS 認証情報が更新されたら（MFA でログインし直したら）すぐに IPAM 収集を実行
+
+[Path]
+PathChanged=/root/.aws/credentials
+Unit=ipam-collector.service
+
+[Install]
+WantedBy=paths.target

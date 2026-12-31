@@ -1,0 +1,20 @@
+[Unit]
+Description=IPAM PostgreSQL
+
+[Container]
+ContainerName=ipam-db
+Image=docker.io/library/postgres:16
+Network=ipam.network
+Volume=ipam-db.volume:/var/lib/postgresql/data
+# 初回起動時だけテーブルを作る。:Z は SELinux のラベル付け
+Volume=/opt/ipam/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro,Z
+EnvironmentFile=/etc/ipam/ipam.env
+Environment=POSTGRES_DB=ipam POSTGRES_USER=ipam
+HealthCmd=pg_isready -U ipam -d ipam
+HealthInterval=10s
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

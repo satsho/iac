@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}AWS IP 管理表{% endblock %}</title>
+<style>
+  :root { --bd:#d9dde3; --mut:#6b7280; --used:#f4a582; --rsv:#c9ccd1; --free:#a6d9a0; --warn:#d73027; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+         margin: 0; color: #1f2328; background: #f6f7f9; font-size: 14px; }
+  header { background: #1f3864; color: #fff; padding: 10px 20px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  header a { color: #fff; text-decoration: none; font-weight: 600; font-size: 16px; }
+  header form { margin-left: auto; }
+  header input { padding: 5px 8px; border-radius: 4px; border: 0; width: 260px; }
+  header select { padding: 5px 8px; border-radius: 4px; border: 0; max-width: 280px; }
+  main { padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+  .meta { color: var(--mut); margin-bottom: 12px; }
+  .err { background: #fde8e8; border: 1px solid #f5b5b5; padding: 8px 12px; border-radius: 6px; margin-bottom: 12px; }
+  .cards { display: flex; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+  .card { background: #fff; border: 1px solid var(--bd); border-radius: 8px; padding: 10px 16px; min-width: 130px; }
+  .card .v { font-size: 22px; font-weight: 600; }
+  .card .l { color: var(--mut); font-size: 12px; }
+  table { border-collapse: collapse; width: 100%; background: #fff; border: 1px solid var(--bd); }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--bd); text-align: left; white-space: nowrap; }
+  th { background: #eef1f5; position: sticky; top: 0; font-weight: 600; }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr:hover td { background: #f8fafc; }
+  .bar { width: 120px; height: 10px; background: #eceff3; border-radius: 5px; overflow: hidden; display: inline-block; vertical-align: middle; }
+  .bar span { display: block; height: 100%; background: #4a7bd0; }
+  .bar.hi span { background: var(--warn); }
+  .up { color: var(--warn); } .down { color: #1a7f37; }
+  .badge { font-size: 11px; padding: 1px 6px; border-radius: 8px; background: #fde8e8; color: #a40e26; }
+  .wrap { overflow-x: auto; }
+  h2 { font-size: 16px; margin: 22px 0 8px; }
+  .muted { color: var(--mut); }
+</style>
+</head>
+<body>
+<header>
+  <a href="/">AWS IP 管理表</a>
+  {% if accounts %}
+  <select aria-label="アカウント" onchange="location.href='/?account=' + encodeURIComponent(this.value)">
+    <option value="" {{ 'selected' if not account }}>すべてのアカウント（{{ accounts|length }}）</option>
+    {% for a in accounts %}
+    <option value="{{ a.account_id }}" {{ 'selected' if a.account_id == account }}>{{ a.account_name }}{% if a.account_name != a.account_id %}（{{ a.account_id }}）{% endif %}</option>
+    {% endfor %}
+  </select>
+  {% endif %}
+  <form action="/search"><input name="q" placeholder="IP / ENI / インスタンス / 説明で検索" value="{{ q|default('') }}"></form>
+</header>
+<main>
+{% block body %}{% endblock %}
+</main>
+</body>
+</html>

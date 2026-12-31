@@ -1,0 +1,542 @@
+{
+  "__inputs": [
+    {
+      "name": "DS_IPAM",
+      "label": "ipam (PostgreSQL)",
+      "type": "datasource",
+      "pluginId": "grafana-postgresql-datasource",
+      "pluginName": "PostgreSQL"
+    }
+  ],
+  "__requires": [
+    {
+      "type": "datasource",
+      "id": "grafana-postgresql-datasource",
+      "name": "PostgreSQL",
+      "version": "1.0.0"
+    }
+  ],
+  "title": "AWS IP 管理",
+  "uid": "aws-ipam",
+  "tags": [
+    "aws",
+    "ipam"
+  ],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 2,
+  "editable": true,
+  "time": {
+    "from": "now-7d",
+    "to": "now"
+  },
+  "refresh": "5m",
+  "templating": {
+    "list": [
+      {
+        "name": "account",
+        "label": "アカウント",
+        "type": "query",
+        "datasource": {
+          "type": "grafana-postgresql-datasource",
+          "uid": "${DS_IPAM}"
+        },
+        "query": "SELECT DISTINCT account_name AS __text, account_id AS __value FROM snapshot_accounts WHERE status = 'ok' ORDER BY 1",
+        "definition": "SELECT DISTINCT account_name AS __text, account_id AS __value FROM snapshot_accounts WHERE status = 'ok' ORDER BY 1",
+        "multi": true,
+        "includeAll": true,
+        "current": {
+          "selected": true,
+          "text": [
+            "All"
+          ],
+          "value": [
+            "$__all"
+          ]
+        },
+        "refresh": 1,
+        "sort": 1,
+        "hide": 0
+      },
+      {
+        "name": "ipam_url",
+        "type": "constant",
+        "hide": 2,
+        "query": "http://192.168.1.100:8080",
+        "label": "ipam の URL"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "サブネット数",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT count(*) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "使用中IP",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 6,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT sum(s.used) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "空きIP",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT sum(s.free) FROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "decimals": 0,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "最終更新からの経過時間（最も古いアカウント）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 4,
+        "w": 6,
+        "x": 18,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT extract(epoch FROM now() - min(finished_at)) / 3600 AS hours FROM l"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "h",
+          "decimals": 1,
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 3
+              },
+              {
+                "color": "red",
+                "value": 25
+              }
+            ]
+          }
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 5,
+      "type": "table",
+      "title": "サブネット一覧（最新）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 10,
+        "w": 24,
+        "x": 0,
+        "y": 4
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT s.account_name AS \"アカウント\", coalesce(nullif(s.name, ''), s.subnet_id) AS \"サブネット\", s.subnet_id,\n       s.vpc_name AS \"VPC\", s.az AS \"AZ\", s.cidr::text AS \"CIDR\",\n       round(100.0 * s.used / nullif(s.total - s.reserved, 0), 1) AS \"使用率\",\n       s.used AS \"使用中\", s.free AS \"空き\", s.total AS \"総数\"\nFROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id\nORDER BY \"使用率\" DESC"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "使用率",
+            "desc": true
+          }
+        ]
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "auto",
+            "filterable": true
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "サブネット"
+            },
+            "properties": [
+              {
+                "id": "links",
+                "value": [
+                  {
+                    "title": "IPマップを開く",
+                    "targetBlank": true,
+                    "url": "${ipam_url}/subnet/${__data.fields.subnet_id}"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "subnet_id"
+            },
+            "properties": [
+              {
+                "id": "custom.hidden",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "使用率"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percent"
+              },
+              {
+                "id": "min",
+                "value": 0
+              },
+              {
+                "id": "max",
+                "value": 100
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "gauge",
+                  "mode": "basic",
+                  "valueDisplayMode": "text"
+                }
+              },
+              {
+                "id": "color",
+                "value": {
+                  "mode": "thresholds"
+                }
+              },
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "orange",
+                      "value": 60
+                    },
+                    {
+                      "color": "red",
+                      "value": 80
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "使用中IPの推移（サブネット別）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 9,
+        "w": 24,
+        "x": 0,
+        "y": 14
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "time_series",
+          "rawSql": "SELECT sn.started_at AS time,\n       s.account_name || ' / ' || coalesce(nullif(s.name, ''), s.subnet_id) AS metric,\n       s.used AS value\nFROM subnets s\nJOIN snapshot_accounts sa ON sa.snapshot_id = s.snapshot_id AND sa.account_id = s.account_id AND sa.status = 'ok'\nJOIN snapshots sn ON sn.id = s.snapshot_id\nWHERE s.account_id IN ($account) AND $__timeFilter(sn.started_at)\nORDER BY 1"
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "lastNotNull",
+            "max"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "stepAfter",
+            "showPoints": "auto",
+            "fillOpacity": 0
+          },
+          "decimals": 0
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "使用中IP（最新）",
+      "datasource": {
+        "type": "grafana-postgresql-datasource",
+        "uid": "${DS_IPAM}"
+      },
+      "gridPos": {
+        "h": 12,
+        "w": 24,
+        "x": 0,
+        "y": 23
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "grafana-postgresql-datasource",
+            "uid": "${DS_IPAM}"
+          },
+          "editorMode": "code",
+          "rawQuery": true,
+          "format": "table",
+          "rawSql": "WITH l AS (\n  SELECT DISTINCT ON (sa.account_id) sa.account_id, sa.snapshot_id, sn.finished_at\n    FROM snapshot_accounts sa JOIN snapshots sn ON sn.id = sa.snapshot_id\n   WHERE sa.status = 'ok' AND sa.account_id IN ($account)\n   ORDER BY sa.account_id, sa.snapshot_id DESC\n)\nSELECT host(u.ip) AS \"IP\", s.account_name AS \"アカウント\", coalesce(nullif(s.name, ''), s.subnet_id) AS \"サブネット\",\n       u.eni_id AS \"ENI\", u.eni_type AS \"種別\", u.kind AS \"割り当て\",\n       u.attached AS \"接続先\", u.description AS \"説明\", u.public_ip AS \"パブリックIP\"\nFROM l JOIN subnets s ON s.snapshot_id = l.snapshot_id AND s.account_id = l.account_id\nJOIN ip_usage u ON u.snapshot_id = s.snapshot_id AND u.subnet_id = s.subnet_id\nORDER BY s.account_name, u.ip"
+        }
+      ],
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm"
+      },
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "filterable": true
+          }
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

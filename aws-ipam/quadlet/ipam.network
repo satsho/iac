@@ -1,0 +1,5 @@
+[Unit]
+Description=IPAM 用のコンテナネットワーク
+
+[Network]
+NetworkName=ipam

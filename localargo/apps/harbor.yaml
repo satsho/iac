@@ -1,0 +1,45 @@
+# Harbor(コンテナレジストリ)。公式Helmチャートをそのまま使う(vault.yamlと同じパターン)。
+# TLSはTraefik(Gateway)で終端するので、expose.typeはclusterIPにしてTLSはOFFにする
+# (他のアプリと同じ構成。ルートは manifests/gateway/httproute-harbor.yaml)。
+#
+# 事前に管理者パスワード用のSecretを作成しておくこと:
+#   kubectl create namespace harbor
+#   kubectl create secret generic harbor-admin -n harbor \
+#     --from-literal=HARBOR_ADMIN_PASSWORD='<パスワード>'
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: harbor
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://helm.goharbor.io
+    chart: harbor
+    targetRevision: 1.20.0
+    helm:
+      releaseName: harbor
+      valuesObject:
+        externalURL: https://harbor.focus4.net
+        expose:
+          type: clusterIP
+          tls:
+            enabled: false
+        existingSecretAdminPassword: harbor-admin
+        existingSecretAdminPasswordKey: HARBOR_ADMIN_PASSWORD
+        persistence:
+          persistentVolumeClaim:
+            registry:
+              size: 20Gi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: harbor
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+    managedNamespaceMetadata:
+      labels:
+        istio-injection: enabled

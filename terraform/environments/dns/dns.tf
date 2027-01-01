@@ -89,3 +89,12 @@ resource "aws_route53_record" "vault_tailscale" {
   ttl     = 300
   records = [var.tailscale_home_ip]
 }
+
+# Harbor(コンテナレジストリ)も同じホスト上のGatewayで受ける。
+resource "aws_route53_record" "harbor_tailscale" {
+  zone_id = aws_route53_zone.main.zone_id
+  name    = "harbor.${var.domain_name}"
+  type    = "A"
+  ttl     = 300
+  records = [var.tailscale_home_ip]
+}

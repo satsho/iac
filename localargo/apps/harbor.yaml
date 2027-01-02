@@ -21,6 +21,11 @@ spec:
       releaseName: harbor
       valuesObject:
         externalURL: https://harbor.focus4.net
+        # クラスタがIPv6未対応なので、nginx系コンポーネントがlisten [::]で
+        # クラッシュしないように明示的に無効化する。
+        ipFamily:
+          ipv6:
+            enabled: false
         expose:
           type: clusterIP
           tls:
